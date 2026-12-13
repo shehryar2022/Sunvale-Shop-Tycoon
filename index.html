@@ -2865,6 +2865,17 @@ function getUnlockedProductCount(playerLevel) {
   const safeLevel = Math.max(1, Math.floor(playerLevel));
   return CATALOG_PREVIEW.filter((item) => item.unlockLevel <= safeLevel).length;
 }
+function preserveValidMilestones(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.length > 0 && item.length <= 40 && !out.includes(item)) {
+      out.push(item);
+      if (out.length >= 35) break;
+    }
+  }
+  return out;
+}
 function sanitizeMilestones(raw) {
   if (!Array.isArray(raw)) return [];
   const validIds = new Set(MILESTONE_DEFINITIONS.map((m) => m.id));
@@ -2878,11 +2889,11 @@ function sanitizeMilestones(raw) {
 }
 function applyGameplayMilestone(params) {
   const def = MILESTONE_DEFINITIONS.find((m) => m.id === params.milestoneId) ?? null;
-  const cleanClaimed = sanitizeMilestones(params.claimedMilestones);
-  const safeXp = Math.max(0, Math.floor(params.currentXp));
+  const cleanClaimed = preserveValidMilestones(params.claimedMilestones);
+  const safeXp = Math.max(0, Math.min(15e4, Math.floor(Number.isFinite(params.currentXp) ? params.currentXp : 0)));
   const prevProgress = computeLevelProgress(safeXp);
-  const previousLevel = Math.max(1, params.currentLevel, prevProgress.level);
-  if (!def || cleanClaimed.includes(params.milestoneId)) {
+  const previousLevel = Math.max(1, Math.min(MAX_PLAYER_LEVEL, Math.floor(Number.isFinite(params.currentLevel) ? params.currentLevel : 1)));
+  if (!def || cleanClaimed.includes(params.milestoneId) || cleanClaimed.length >= 35) {
     return {
       awarded: false,
       milestone: def,
@@ -2891,18 +2902,18 @@ function applyGameplayMilestone(params) {
       nextLevel: previousLevel,
       nextXp: safeXp,
       leveledUp: false,
-      unlockedProducts: getUnlockedProductCount(previousLevel),
+      unlockedProducts: getUnlockedProductCount(Math.max(previousLevel, prevProgress.level)),
       claimedMilestones: cleanClaimed
     };
   }
-  const nextXp = safeXp + def.xpReward;
+  const nextXp = Math.min(15e4, safeXp + def.xpReward);
   const nextProgress = computeLevelProgress(nextXp);
-  const nextLevel = Math.max(previousLevel, nextProgress.level);
+  const nextLevel = Math.min(MAX_PLAYER_LEVEL, Math.max(previousLevel, nextProgress.level), previousLevel + 4);
   const nextClaimed = [...cleanClaimed, params.milestoneId];
   return {
     awarded: true,
     milestone: def,
-    xpGained: def.xpReward,
+    xpGained: nextXp - safeXp,
     previousLevel,
     nextLevel,
     nextXp,
@@ -3514,18 +3525,21 @@ function createEmptyDailySummary(dayKey = getTodayDayKey()) {
   };
 }
 function normalizeDailySummary(raw, dayKey = getTodayDayKey()) {
-  if (!raw || raw.dayKey !== dayKey) {
-    return createEmptyDailySummary(dayKey);
+  const safeDayKey = typeof dayKey === "string" && dayKey.length >= 8 && dayKey.length <= 16 ? dayKey : getTodayDayKey();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.dayKey !== safeDayKey) {
+    return createEmptyDailySummary(safeDayKey);
   }
+  const safeInt = (val) => typeof val === "number" && Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0;
+  const safeNonNegNum = (val) => typeof val === "number" && Number.isFinite(val) ? Math.max(0, Number(val)) : 0;
   return {
-    dayKey,
-    salesCount: Math.max(0, Math.floor(raw.salesCount ?? 0)),
-    revenue: Math.max(0, Number(raw.revenue ?? 0)),
-    expenses: Math.max(0, Number(raw.expenses ?? 0)),
-    profit: Number(raw.profit ?? 0),
-    customersServed: Math.max(0, Math.floor(raw.customersServed ?? 0)),
-    returningCustomers: Math.max(0, Math.floor(raw.returningCustomers ?? 0)),
-    complaints: Math.max(0, Math.floor(raw.complaints ?? 0))
+    dayKey: safeDayKey,
+    salesCount: safeInt(raw.salesCount),
+    revenue: safeNonNegNum(raw.revenue),
+    expenses: safeNonNegNum(raw.expenses),
+    profit: typeof raw.profit === "number" && Number.isFinite(raw.profit) ? Number(raw.profit) : 0,
+    customersServed: safeInt(raw.customersServed),
+    returningCustomers: safeInt(raw.returningCustomers),
+    complaints: safeInt(raw.complaints)
   };
 }
 function getNextShopUpgrade(currentShopLevel) {
@@ -3778,11 +3792,11 @@ function processCustomerSale(params) {
     returningCustomers: daily.returningCustomers + (params.request.isReturning ? 1 : 0)
   };
   const feedbackEntry = {
-    id: params.request.txId,
-    customerName: params.request.customerName,
-    personality: params.request.personality,
+    id: String(params.request.txId ?? "").slice(0, 128),
+    customerName: String(params.request.customerName || "Customer").slice(0, 60),
+    personality: String(params.request.personality || "balanced"),
     sentiment: satisfactionDelta >= 2 ? "positive" : satisfactionDelta <= -1 ? "complaint" : "neutral",
-    message: satisfactionDelta >= 2 ? `Loved the ${spec.name} at $${unitSellPrice}!` : satisfactionDelta <= -1 ? `Price or queue wait felt steep for ${spec.name}.` : `Picked up ${qty}\xD7 ${spec.name}.`,
+    message: (satisfactionDelta >= 2 ? `Loved the ${spec.name} at $${unitSellPrice}!` : satisfactionDelta <= -1 ? `Price or queue wait felt steep for ${spec.name}.` : `Picked up ${qty}× ${spec.name}.`).slice(0, 200),
     satisfactionDelta,
     timestamp: (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   };
@@ -3828,7 +3842,7 @@ function processCustomerSale(params) {
 function applyCustomerFeedbackEvent(profile, event) {
   const nextSatisfaction = Math.max(
     15,
-    Math.min(100, Math.round((profile.customerSatisfaction ?? 78) + event.satisfactionDelta))
+    Math.min(100, Math.round((profile.customerSatisfaction ?? 78) + (Number.isFinite(event.satisfactionDelta) ? event.satisfactionDelta : 0)))
   );
   const daily = normalizeDailySummary(profile.dailySummary);
   const nextDaily = {
@@ -3837,12 +3851,12 @@ function applyCustomerFeedbackEvent(profile, event) {
   };
   const nextFeedback = [
     {
-      id: event.id,
-      customerName: event.customerName,
-      personality: event.personality,
-      sentiment: event.sentiment,
-      message: event.message,
-      satisfactionDelta: event.satisfactionDelta,
+      id: String(event.id || `fb_${Date.now().toString(36)}`).slice(0, 128),
+      customerName: String(event.customerName || "Customer").slice(0, 60),
+      personality: String(event.personality || "balanced"),
+      sentiment: event.sentiment === "positive" || event.sentiment === "complaint" ? event.sentiment : "neutral",
+      message: String(event.message || "").slice(0, 200),
+      satisfactionDelta: Number.isFinite(event.satisfactionDelta) ? event.satisfactionDelta : 0,
       timestamp: (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     },
     ...profile.recentFeedback ?? []
@@ -3942,18 +3956,62 @@ var DEFAULT_SHOP_CUSTOMIZATION = {
   lightingPreset: "daylight"
 };
 function sanitizeDisplayName(raw) {
-  const cleaned = (raw ?? "").replace(/[\u0000-\u001F\u007F<>]/g, "").trim().slice(0, 40);
+  const cleaned = Array.from((raw ?? "").replace(/[\u0000-\u001F\u007F<>]/g, "").trim()).slice(0, 40).join("").trim();
   return cleaned.length > 0 ? cleaned : "Shopkeeper";
 }
 function sanitizeShopName(raw, ownerName) {
-  const cleaned = (raw ?? "").replace(/[\u0000-\u001F\u007F<>]/g, "").trim().slice(0, 50);
+  const cleaned = Array.from((raw ?? "").replace(/[\u0000-\u001F\u007F<>]/g, "").trim()).slice(0, 50).join("").trim();
   if (cleaned.length > 0) return cleaned;
   const base = sanitizeDisplayName(ownerName).split(" ")[0];
-  return `${base}'s Corner Mart`.slice(0, 50);
+  return Array.from(`${base}'s Corner Mart`).slice(0, 50).join("");
 }
 function pickAvatarPreset(presetId) {
   const valid = AVATAR_PRESETS.some((p) => p.id === presetId);
   return valid && presetId ? presetId : AVATAR_PRESETS[0].id;
+}
+function sanitizeProductPerformance(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const clean = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (!CATALOG_BY_ID.has(key) || !val || typeof val !== "object" || Array.isArray(val)) continue;
+    clean[key] = {
+      soldUnits: typeof val.soldUnits === "number" && Number.isFinite(val.soldUnits) ? Math.max(0, Math.floor(val.soldUnits)) : 0,
+      revenue: typeof val.revenue === "number" && Number.isFinite(val.revenue) ? Math.max(0, Number(val.revenue)) : 0,
+      profit: typeof val.profit === "number" && Number.isFinite(val.profit) ? Number(val.profit) : 0
+    };
+  }
+  return clean;
+}
+function sanitizeRecentFeedback(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw.slice(0, 12)) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    out.push({
+      id: typeof item.id === "string" ? item.id.slice(0, 128) : `fb_${out.length}`,
+      customerName: typeof item.customerName === "string" ? item.customerName.slice(0, 60) : "Customer",
+      personality: typeof item.personality === "string" ? item.personality : "balanced",
+      sentiment: item.sentiment === "positive" || item.sentiment === "complaint" ? item.sentiment : "neutral",
+      message: typeof item.message === "string" ? item.message.slice(0, 200) : "",
+      satisfactionDelta: typeof item.satisfactionDelta === "number" && Number.isFinite(item.satisfactionDelta) ? item.satisfactionDelta : 0,
+      timestamp: typeof item.timestamp === "string" ? item.timestamp : ""
+    });
+  }
+  return out;
+}
+function sanitizeBagToCapacity(rawBag, bagCapacity) {
+  const clean = sanitizeProductMap(rawBag, Math.min(200, bagCapacity));
+  let total = sumProductMap(clean);
+  if (total <= bagCapacity) return clean;
+  let excess = total - bagCapacity;
+  for (const key of Object.keys(clean)) {
+    if (excess <= 0) break;
+    const take = Math.min(clean[key], excess);
+    clean[key] -= take;
+    excess -= take;
+    if (clean[key] <= 0) delete clean[key];
+  }
+  return clean;
 }
 function buildInitialPlayerBundle(params) {
   const displayName = sanitizeDisplayName(params.googleDisplayName);
@@ -4014,22 +4072,22 @@ function buildInitialPlayerBundle(params) {
   };
 }
 function resolveReturningProfile(existing, uid) {
-  const xp = typeof existing.xp === "number" && Number.isFinite(existing.xp) && existing.xp >= 0 ? Math.floor(existing.xp) : 0;
-  const xpInfo = computeLevelProgress(xp);
-  const rawLevel = typeof existing.playerLevel === "number" && Number.isFinite(existing.playerLevel) && existing.playerLevel >= 1 ? Math.floor(existing.playerLevel) : 1;
-  const playerLevel = Math.max(rawLevel, xpInfo.level);
-  const unlockedProducts = typeof existing.unlockedProducts === "number" && Number.isFinite(existing.unlockedProducts) && existing.unlockedProducts >= 0 ? Math.max(Math.floor(existing.unlockedProducts), getUnlockedProductCount(playerLevel)) : getUnlockedProductCount(playerLevel);
-  const bagCapacity = typeof existing.bagCapacity === "number" && Number.isInteger(existing.bagCapacity) && existing.bagCapacity >= BAG_DEFAULT_CAPACITY ? existing.bagCapacity : BAG_DEFAULT_CAPACITY;
+  const xp = typeof existing.xp === "number" && Number.isFinite(existing.xp) && existing.xp >= 0 ? Math.min(15e4, Math.floor(existing.xp)) : 0;
+  const rawLevel = typeof existing.playerLevel === "number" && Number.isFinite(existing.playerLevel) && existing.playerLevel >= 1 ? Math.min(MAX_PLAYER_LEVEL, Math.floor(existing.playerLevel)) : 1;
+  const playerLevel = rawLevel;
+  const minUnlocked = getUnlockedProductCount(playerLevel);
+  const unlockedProducts = typeof existing.unlockedProducts === "number" && Number.isFinite(existing.unlockedProducts) && existing.unlockedProducts >= 0 ? Math.min(50, Math.max(Math.floor(existing.unlockedProducts), minUnlocked)) : minUnlocked;
+  const bagCapacity = typeof existing.bagCapacity === "number" && Number.isInteger(existing.bagCapacity) && existing.bagCapacity >= BAG_DEFAULT_CAPACITY && existing.bagCapacity <= 200 ? existing.bagCapacity : BAG_DEFAULT_CAPACITY;
   const customerSatisfaction = typeof existing.customerSatisfaction === "number" && Number.isFinite(existing.customerSatisfaction) ? Math.max(15, Math.min(100, Math.round(existing.customerSatisfaction))) : 80;
   return {
     uid,
     displayName: sanitizeDisplayName(existing.displayName),
     photoURL: sanitizePhotoUrl(existing.photoURL),
     avatarPreset: pickAvatarPreset(existing.avatarPreset),
-    cash: typeof existing.cash === "number" && Number.isFinite(existing.cash) ? existing.cash : STARTING_CASH,
+    cash: typeof existing.cash === "number" && Number.isFinite(existing.cash) && existing.cash >= 0 ? existing.cash : STARTING_CASH,
     playerLevel,
     xp,
-    totalSales: typeof existing.totalSales === "number" && Number.isFinite(existing.totalSales) ? existing.totalSales : 0,
+    totalSales: typeof existing.totalSales === "number" && Number.isFinite(existing.totalSales) && existing.totalSales >= 0 ? existing.totalSales : 0,
     lifetimeProfit: typeof existing.lifetimeProfit === "number" && Number.isFinite(existing.lifetimeProfit) ? existing.lifetimeProfit : 0,
     operatingExpensesPaid: typeof existing.operatingExpensesPaid === "number" && Number.isFinite(existing.operatingExpensesPaid) && existing.operatingExpensesPaid >= 0 ? existing.operatingExpensesPaid : 0,
     customerSatisfaction,
@@ -4037,17 +4095,17 @@ function resolveReturningProfile(existing, uid) {
     returningCustomersServed: typeof existing.returningCustomersServed === "number" && Number.isFinite(existing.returningCustomersServed) && existing.returningCustomersServed >= 0 ? Math.floor(existing.returningCustomersServed) : 0,
     complaintsCount: typeof existing.complaintsCount === "number" && Number.isFinite(existing.complaintsCount) && existing.complaintsCount >= 0 ? Math.floor(existing.complaintsCount) : 0,
     productsSold: typeof existing.productsSold === "number" && Number.isFinite(existing.productsSold) && existing.productsSold >= 0 ? Math.floor(existing.productsSold) : 0,
-    shopLevel: typeof existing.shopLevel === "number" && existing.shopLevel >= 1 ? existing.shopLevel : 1,
+    shopLevel: typeof existing.shopLevel === "number" && Number.isFinite(existing.shopLevel) && existing.shopLevel >= 1 ? Math.min(MAX_SHOP_LEVEL, Math.floor(existing.shopLevel)) : 1,
     unlockedProducts,
-    claimedMilestones: sanitizeMilestones(existing.claimedMilestones),
-    bag: sanitizeProductMap(existing.bag, bagCapacity),
+    claimedMilestones: preserveValidMilestones(existing.claimedMilestones),
+    bag: sanitizeBagToCapacity(existing.bag, bagCapacity),
     bagCapacity,
     lastTxId: typeof existing.lastTxId === "string" ? existing.lastTxId.slice(0, 128) : "",
-    businessValue: typeof existing.businessValue === "number" && Number.isFinite(existing.businessValue) ? existing.businessValue : STARTING_CASH,
-    productPerformance: existing.productPerformance && typeof existing.productPerformance === "object" ? existing.productPerformance : {},
+    businessValue: typeof existing.businessValue === "number" && Number.isFinite(existing.businessValue) && existing.businessValue >= 0 ? existing.businessValue : STARTING_CASH,
+    productPerformance: sanitizeProductPerformance(existing.productPerformance),
     dailySummary: normalizeDailySummary(existing.dailySummary),
-    recentFeedback: Array.isArray(existing.recentFeedback) ? existing.recentFeedback.slice(0, 12) : [],
-    schemaVersion: typeof existing.schemaVersion === "number" && existing.schemaVersion >= 1 ? existing.schemaVersion : SCHEMA_VERSION,
+    recentFeedback: sanitizeRecentFeedback(existing.recentFeedback),
+    schemaVersion: typeof existing.schemaVersion === "number" && Number.isFinite(existing.schemaVersion) && existing.schemaVersion >= 1 ? existing.schemaVersion : SCHEMA_VERSION,
     createdAt: existing.createdAt,
     lastSeenAt: existing.lastSeenAt
   };
@@ -4677,9 +4735,126 @@ async function removeQueuedTransaction(txId) {
 import {
   doc as doc3,
   runTransaction as runTransaction2,
-  serverTimestamp as serverTimestamp2,
-  writeBatch
+  serverTimestamp as serverTimestamp2
 } from "firebase/firestore";
+function requireAuthenticatedUid(expectedUid) {
+  const currentUser = auth?.currentUser;
+  if (!currentUser || typeof currentUser.uid !== "string" || currentUser.uid.length === 0) {
+    throw new Error("Authentication session missing. Please sign in again.");
+  }
+  if (!currentUser.emailVerified) {
+    throw new Error("Verify your email address before syncing your Sunvale account.");
+  }
+  if (expectedUid !== void 0 && expectedUid !== currentUser.uid) {
+    throw new Error("Account UID mismatch detected. Refusing cross-account Firestore access.");
+  }
+  return currentUser.uid;
+}
+function isValidClientSkuMap(raw, maxQty) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!CATALOG_BY_ID.has(k)) return false;
+    if (typeof maxQty === "number") {
+      if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > maxQty) return false;
+    }
+  }
+  return true;
+}
+function isValidClientDailySummary(d) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) return false;
+  const reqKeys = [
+    "dayKey",
+    "salesCount",
+    "revenue",
+    "expenses",
+    "profit",
+    "customersServed",
+    "returningCustomers",
+    "complaints"
+  ];
+  const keys = Object.keys(d);
+  if (keys.length !== reqKeys.length || !reqKeys.every((k) => k in d)) return false;
+  return typeof d.dayKey === "string" && d.dayKey.length >= 8 && d.dayKey.length <= 16 && typeof d.salesCount === "number" && Number.isInteger(d.salesCount) && d.salesCount >= 0 && typeof d.revenue === "number" && Number.isFinite(d.revenue) && d.revenue >= 0 && typeof d.expenses === "number" && Number.isFinite(d.expenses) && d.expenses >= 0 && typeof d.profit === "number" && Number.isFinite(d.profit) && typeof d.customersServed === "number" && Number.isInteger(d.customersServed) && d.customersServed >= 0 && typeof d.returningCustomers === "number" && Number.isInteger(d.returningCustomers) && d.returningCustomers >= 0 && typeof d.complaints === "number" && Number.isInteger(d.complaints) && d.complaints >= 0;
+}
+function isValidClientRecentFeedbackList(list) {
+  if (!Array.isArray(list) || list.length > 12) return false;
+  if (list.length === 0) return true;
+  const first = list[0];
+  if (!first || typeof first !== "object" || Array.isArray(first)) return false;
+  return typeof first.id === "string" && first.id.length <= 128 && typeof first.customerName === "string" && first.customerName.length <= 60 && "personality" in first && "sentiment" in first && typeof first.message === "string" && first.message.length <= 200 && "satisfactionDelta" in first && "timestamp" in first;
+}
+function isRawUserProfileRuleReady(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const cap = raw.bagCapacity;
+  return typeof raw.schemaVersion === "number" && raw.schemaVersion >= SCHEMA_VERSION && typeof raw.displayName === "string" && raw.displayName.length >= 1 && raw.displayName.length <= 40 && typeof raw.photoURL === "string" && raw.photoURL.length <= 500 && typeof raw.avatarPreset === "string" && /^[a-zA-Z0-9_-]{1,32}$/.test(raw.avatarPreset) && typeof raw.playerLevel === "number" && raw.playerLevel >= 1 && raw.playerLevel <= 50 && typeof raw.xp === "number" && raw.xp >= 0 && raw.xp <= 15e4 && typeof raw.operatingExpensesPaid === "number" && raw.operatingExpensesPaid >= 0 && typeof raw.customerSatisfaction === "number" && raw.customerSatisfaction >= 15 && raw.customerSatisfaction <= 100 && typeof raw.customersServed === "number" && raw.customersServed >= 0 && typeof raw.returningCustomersServed === "number" && raw.returningCustomersServed >= 0 && typeof raw.complaintsCount === "number" && raw.complaintsCount >= 0 && typeof raw.productsSold === "number" && raw.productsSold >= 0 && typeof raw.unlockedProducts === "number" && raw.unlockedProducts >= 0 && raw.unlockedProducts <= 50 && Array.isArray(raw.claimedMilestones) && raw.claimedMilestones.length <= 35 && (raw.claimedMilestones.length === 0 || typeof raw.claimedMilestones[0] === "string" && raw.claimedMilestones[0].length <= 40) && isValidClientSkuMap(raw.bag, 200) && typeof cap === "number" && Number.isInteger(cap) && cap >= 40 && cap <= 200 && sumProductMap(raw.bag) <= cap && typeof raw.lastTxId === "string" && raw.lastTxId.length <= 128 && isValidClientSkuMap(raw.productPerformance) && isValidClientDailySummary(raw.dailySummary) && isValidClientRecentFeedbackList(raw.recentFeedback);
+}
+function buildAction1UserRepairFields(rawUser, resolvedProfile) {
+  const out = {};
+  if (typeof rawUser.displayName !== "string" || rawUser.displayName.length < 1 || rawUser.displayName.length > 40) {
+    out.displayName = resolvedProfile.displayName;
+  }
+  if (typeof rawUser.photoURL !== "string" || rawUser.photoURL.length > 500) {
+    out.photoURL = resolvedProfile.photoURL;
+  }
+  if (typeof rawUser.avatarPreset !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(rawUser.avatarPreset)) {
+    out.avatarPreset = resolvedProfile.avatarPreset;
+  }
+  if (typeof rawUser.playerLevel !== "number" || rawUser.playerLevel < 1 || rawUser.playerLevel > 50) {
+    out.playerLevel = typeof rawUser.playerLevel === "number" && rawUser.playerLevel >= 1 ? Math.min(50, Math.floor(rawUser.playerLevel)) : 1;
+  }
+  if (typeof rawUser.xp !== "number" || rawUser.xp < 0 || rawUser.xp > 15e4) {
+    out.xp = resolvedProfile.xp;
+  }
+  if (typeof rawUser.customersServed !== "number" || rawUser.customersServed < 0) {
+    out.customersServed = resolvedProfile.customersServed;
+  }
+  if (typeof rawUser.returningCustomersServed !== "number" || rawUser.returningCustomersServed < 0) {
+    out.returningCustomersServed = resolvedProfile.returningCustomersServed;
+  }
+  if (typeof rawUser.complaintsCount !== "number" || rawUser.complaintsCount < 0) {
+    out.complaintsCount = resolvedProfile.complaintsCount;
+  }
+  if (typeof rawUser.productsSold !== "number" || rawUser.productsSold < 0) {
+    out.productsSold = resolvedProfile.productsSold;
+  }
+  if (typeof rawUser.operatingExpensesPaid !== "number" || rawUser.operatingExpensesPaid < 0) {
+    out.operatingExpensesPaid = resolvedProfile.operatingExpensesPaid;
+  }
+  if (typeof rawUser.customerSatisfaction !== "number" || rawUser.customerSatisfaction < 15 || rawUser.customerSatisfaction > 100) {
+    out.customerSatisfaction = resolvedProfile.customerSatisfaction;
+  }
+  if (typeof rawUser.unlockedProducts !== "number" || rawUser.unlockedProducts < 0 || rawUser.unlockedProducts > 50) {
+    out.unlockedProducts = resolvedProfile.unlockedProducts;
+  }
+  if (!Array.isArray(rawUser.claimedMilestones) || rawUser.claimedMilestones.length > 35 || rawUser.claimedMilestones.length > 0 && (typeof rawUser.claimedMilestones[0] !== "string" || rawUser.claimedMilestones[0].length > 40)) {
+    out.claimedMilestones = resolvedProfile.claimedMilestones;
+  }
+  const capOk = typeof rawUser.bagCapacity === "number" && Number.isInteger(rawUser.bagCapacity) && rawUser.bagCapacity >= 40 && rawUser.bagCapacity <= 200;
+  const effCap = capOk ? rawUser.bagCapacity : BAG_DEFAULT_CAPACITY;
+  if (!capOk) {
+    out.bagCapacity = effCap;
+  }
+  if (!isValidClientSkuMap(rawUser.bag, 200) || sumProductMap(rawUser.bag) > effCap) {
+    out.bag = sanitizeBagToCapacity(rawUser.bag, effCap);
+  }
+  if (typeof rawUser.lastTxId !== "string" || rawUser.lastTxId.length > 128) {
+    out.lastTxId = typeof rawUser.lastTxId === "string" ? rawUser.lastTxId.slice(0, 128) : "";
+  }
+  if (!isValidClientSkuMap(rawUser.productPerformance)) {
+    out.productPerformance = resolvedProfile.productPerformance;
+  }
+  if (!isValidClientDailySummary(rawUser.dailySummary)) {
+    out.dailySummary = resolvedProfile.dailySummary;
+  }
+  if (!isValidClientRecentFeedbackList(rawUser.recentFeedback)) {
+    out.recentFeedback = resolvedProfile.recentFeedback;
+  }
+  return out;
+}
+function nextSchemaVersionForUser(rawUser) {
+  const existingVer = typeof rawUser?.schemaVersion === "number" && Number.isFinite(rawUser.schemaVersion) ? rawUser.schemaVersion : 1;
+  return Math.max(SCHEMA_VERSION, existingVer);
+}
 function generateCheckoutIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `chk_${crypto.randomUUID().replace(/-/g, "")}`;
@@ -4718,7 +4893,7 @@ async function validateSaleOnServer(params) {
 }
 async function loadOrInitializePlayer(user) {
   if (!db) throw new Error("Firebase is not configured.");
-  const uid = user.uid;
+  const uid = requireAuthenticatedUid(user?.uid);
   const userRef = doc3(db, "users", uid);
   const shopRef = doc3(db, "shops", uid);
   const leaderboardRef = doc3(db, "leaderboard", uid);
@@ -4740,18 +4915,22 @@ async function loadOrInitializePlayer(user) {
           createdAt: serverTimestamp2(),
           lastSeenAt: serverTimestamp2()
         });
-        tx.set(shopRef, {
-          ...initial.shopData,
-          createdAt: serverTimestamp2(),
-          updatedAt: serverTimestamp2()
-        });
-        tx.set(leaderboardRef, {
-          ...initial.leaderboardEntry,
-          updatedAt: serverTimestamp2()
-        });
+        if (!shopSnap.exists()) {
+          tx.set(shopRef, {
+            ...initial.shopData,
+            createdAt: serverTimestamp2(),
+            updatedAt: serverTimestamp2()
+          });
+        }
+        if (!lbSnap.exists()) {
+          tx.set(leaderboardRef, {
+            ...initial.leaderboardEntry,
+            updatedAt: serverTimestamp2()
+          });
+        }
         return {
           profile: initial.userProfile,
-          shop: initial.shopData,
+          shop: shopSnap.exists() ? resolveReturningShop(shopSnap.data(), uid, initial.userProfile.displayName) : initial.shopData,
           isFirstTimeSetup: true
         };
       }
@@ -4762,27 +4941,15 @@ async function loadOrInitializePlayer(user) {
       if (needsPhotoBackfill) {
         existingProfile.photoURL = authPhoto;
       }
-      const needsUserSchemaUpgrade = typeof rawUser.schemaVersion !== "number" || rawUser.schemaVersion < SCHEMA_VERSION || typeof rawUser.playerLevel !== "number" || typeof rawUser.xp !== "number" || !Array.isArray(rawUser.claimedMilestones) || !rawUser.bag || typeof rawUser.bagCapacity !== "number" || typeof rawUser.lastTxId !== "string" || typeof rawUser.operatingExpensesPaid !== "number" || typeof rawUser.customerSatisfaction !== "number";
+      const repairFields = buildAction1UserRepairFields(rawUser, existingProfile);
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
+      const needsSchemaBump = typeof rawUser.schemaVersion !== "number" || rawUser.schemaVersion < SCHEMA_VERSION;
+      const needsUserSchemaUpgrade = !isRawUserProfileRuleReady(rawUser) || Object.keys(repairFields).length > 0 || needsSchemaBump;
       if (needsUserSchemaUpgrade) {
         tx.update(userRef, {
-          photoURL: existingProfile.photoURL,
-          playerLevel: existingProfile.playerLevel,
-          xp: existingProfile.xp,
-          customersServed: existingProfile.customersServed,
-          returningCustomersServed: existingProfile.returningCustomersServed,
-          complaintsCount: existingProfile.complaintsCount,
-          productsSold: existingProfile.productsSold,
-          operatingExpensesPaid: existingProfile.operatingExpensesPaid,
-          customerSatisfaction: existingProfile.customerSatisfaction,
-          unlockedProducts: existingProfile.unlockedProducts,
-          claimedMilestones: existingProfile.claimedMilestones,
-          bag: existingProfile.bag,
-          bagCapacity: existingProfile.bagCapacity,
-          lastTxId: existingProfile.lastTxId,
-          productPerformance: existingProfile.productPerformance,
-          dailySummary: existingProfile.dailySummary,
-          recentFeedback: existingProfile.recentFeedback,
-          schemaVersion: SCHEMA_VERSION,
+          ...repairFields,
+          ...needsPhotoBackfill ? { photoURL: existingProfile.photoURL } : {},
+          schemaVersion: targetSchemaVersion,
           lastSeenAt: serverTimestamp2()
         });
       } else if (needsPhotoBackfill) {
@@ -4799,9 +4966,11 @@ async function loadOrInitializePlayer(user) {
       if (shopSnap.exists()) {
         const rawShop = shopSnap.data();
         shopData = resolveReturningShop(rawShop, uid, existingProfile.displayName);
-        const needsShopUpgrade = !rawShop.storage || !rawShop.prices || !Array.isArray(rawShop.furniture);
+        const needsShopUpgrade = !rawShop.storage || !rawShop.prices || !Array.isArray(rawShop.furniture) || !rawShop.customization || typeof rawShop.shopName !== "string" || !rawShop.shopName.trim() || typeof rawShop.layoutVersion !== "number";
         if (needsShopUpgrade) {
           tx.update(shopRef, {
+            shopName: shopData.shopName,
+            customization: shopData.customization,
             storage: shopData.storage,
             prices: shopData.prices,
             furniture: shopData.furniture,
@@ -4818,19 +4987,22 @@ async function loadOrInitializePlayer(user) {
         });
       }
       if (!lbSnap.exists()) {
-        tx.set(leaderboardRef, {
-          uid,
-          displayName: existingProfile.displayName,
-          photoURL: existingProfile.photoURL,
-          avatarPreset: existingProfile.avatarPreset,
-          shopName: shopData.shopName,
-          playerLevel: existingProfile.playerLevel,
-          totalSales: existingProfile.totalSales,
-          lifetimeProfit: existingProfile.lifetimeProfit,
-          businessValue: existingProfile.businessValue,
-          shopLevel: existingProfile.shopLevel,
-          updatedAt: serverTimestamp2()
-        });
+        const canCreateInitialLb = existingProfile.totalSales === 0 && existingProfile.lifetimeProfit === 0 && existingProfile.shopLevel === 1 && existingProfile.businessValue === STARTING_CASH;
+        if (canCreateInitialLb) {
+          tx.set(leaderboardRef, {
+            uid,
+            displayName: existingProfile.displayName,
+            photoURL: existingProfile.photoURL,
+            avatarPreset: existingProfile.avatarPreset,
+            shopName: shopData.shopName,
+            playerLevel: existingProfile.playerLevel,
+            totalSales: 0,
+            lifetimeProfit: 0,
+            businessValue: STARTING_CASH,
+            shopLevel: 1,
+            updatedAt: serverTimestamp2()
+          });
+        }
       } else if (needsPhotoBackfill && !lbSnap.data().photoURL) {
         tx.update(leaderboardRef, {
           photoURL: existingProfile.photoURL,
@@ -4840,7 +5012,7 @@ async function loadOrInitializePlayer(user) {
       return {
         profile: {
           ...existingProfile,
-          schemaVersion: SCHEMA_VERSION
+          schemaVersion: targetSchemaVersion
         },
         shop: shopData,
         isFirstTimeSetup: false
@@ -4852,8 +5024,9 @@ async function loadOrInitializePlayer(user) {
 }
 async function executeMarketCheckout(params) {
   if (!db) throw new Error("Firebase is not configured.");
-  const userRef = doc3(db, "users", params.uid);
-  const shopRef = doc3(db, "shops", params.uid);
+  const uid = requireAuthenticatedUid(params.uid);
+  const userRef = doc3(db, "users", uid);
+  const shopRef = doc3(db, "shops", uid);
   const txRef = doc3(db, "transactions", params.idempotencyKey);
   try {
     return await runTransaction2(db, async (tx) => {
@@ -4868,19 +5041,18 @@ async function executeMarketCheckout(params) {
       if (!userSnap.exists()) {
         throw new Error("Player account not found.");
       }
-      const currentProfile = resolveReturningProfile(
-        userSnap.data(),
-        params.uid
-      );
+      const rawUser = userSnap.data();
+      const currentProfile = resolveReturningProfile(rawUser, uid);
+      const firestorePlayerLevel = typeof rawUser.playerLevel === "number" && Number.isFinite(rawUser.playerLevel) && rawUser.playerLevel >= 1 ? Math.floor(rawUser.playerLevel) : 1;
       const currentShop = shopSnap.exists() ? resolveReturningShop(
         shopSnap.data(),
-        params.uid,
+        uid,
         currentProfile.displayName
       ) : null;
       const check = validateMarketCheckout({
         cart: params.cart,
         playerCash: currentProfile.cash,
-        playerLevel: currentProfile.playerLevel,
+        playerLevel: firestorePlayerLevel,
         currentBag: currentProfile.bag,
         bagCapacity: currentProfile.bagCapacity,
         marketStock: params.marketStock
@@ -4890,8 +5062,9 @@ async function executeMarketCheckout(params) {
       }
       const nextCash = currentProfile.cash - check.totalCost;
       const nextBag = applyBagPurchase(currentProfile.bag, check.normalizedItems);
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
       tx.set(txRef, {
-        uid: params.uid,
+        uid,
         type: "market_purchase",
         idempotencyKey: params.idempotencyKey,
         amount: check.totalCost,
@@ -4908,7 +5081,7 @@ async function executeMarketCheckout(params) {
         cash: nextCash,
         bag: nextBag,
         lastTxId: params.idempotencyKey,
-        schemaVersion: SCHEMA_VERSION
+        schemaVersion: targetSchemaVersion
       };
       if (currentShop) {
         nextProfile.businessValue = computeBusinessValue(nextProfile, currentShop);
@@ -4917,7 +5090,7 @@ async function executeMarketCheckout(params) {
         cash: nextCash,
         bag: nextBag,
         lastTxId: params.idempotencyKey,
-        schemaVersion: SCHEMA_VERSION,
+        schemaVersion: targetSchemaVersion,
         lastSeenAt: serverTimestamp2()
       });
       return {
@@ -4941,18 +5114,20 @@ async function executeMarketCheckout(params) {
 }
 async function transferBagToShopStorage(params) {
   if (!db) throw new Error("Firebase is not configured.");
-  const userRef = doc3(db, "users", params.uid);
-  const shopRef = doc3(db, "shops", params.uid);
+  const uid = requireAuthenticatedUid(params.uid);
+  const userRef = doc3(db, "users", uid);
+  const shopRef = doc3(db, "shops", uid);
   try {
     return await runTransaction2(db, async (tx) => {
       const [userSnap, shopSnap] = await Promise.all([tx.get(userRef), tx.get(shopRef)]);
       if (!userSnap.exists() || !shopSnap.exists()) {
         throw new Error("Player or shop record missing.");
       }
-      const profile = resolveReturningProfile(userSnap.data(), params.uid);
+      const rawUser = userSnap.data();
+      const profile = resolveReturningProfile(rawUser, uid);
       const shop = resolveReturningShop(
         shopSnap.data(),
-        params.uid,
+        uid,
         profile.displayName
       );
       const res = transferBagToStorage({
@@ -4963,10 +5138,13 @@ async function transferBagToShopStorage(params) {
       if (!res.ok) {
         throw new Error(res.error ?? "Could not transfer items to shop storage.");
       }
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
+      const repairFields = buildAction1UserRepairFields(rawUser, profile);
       tx.update(userRef, {
+        ...repairFields,
         bag: res.nextBag,
-        bagCapacity: profile.bagCapacity || BAG_DEFAULT_CAPACITY,
-        schemaVersion: SCHEMA_VERSION,
+        bagCapacity: profile.bagCapacity,
+        schemaVersion: targetSchemaVersion,
         lastSeenAt: serverTimestamp2()
       });
       tx.update(shopRef, {
@@ -4974,7 +5152,7 @@ async function transferBagToShopStorage(params) {
         updatedAt: serverTimestamp2()
       });
       return {
-        profile: { ...profile, bag: res.nextBag },
+        profile: { ...profile, bag: res.nextBag, schemaVersion: targetSchemaVersion },
         shop: { ...shop, storage: res.nextStorage },
         movedUnits: res.movedUnits
       };
@@ -4983,12 +5161,13 @@ async function transferBagToShopStorage(params) {
     if (error instanceof Error && !error.message.startsWith("{")) {
       throw error;
     }
-    handleFirestoreError(error, "write" /* WRITE */, `shops/${params.uid}`);
+    handleFirestoreError(error, "write" /* WRITE */, `shops/${uid}`);
   }
 }
 async function saveShopManagementState(params) {
   if (!db) throw new Error("Firebase is not configured.");
-  const shopRef = doc3(db, "shops", params.uid);
+  const uid = requireAuthenticatedUid(params.uid);
+  const shopRef = doc3(db, "shops", uid);
   const cleanStorage = sanitizeProductMap(params.storage, 999);
   const cleanPrices = sanitizePriceMap(params.prices);
   try {
@@ -4999,7 +5178,7 @@ async function saveShopManagementState(params) {
       }
       const existingShop = resolveReturningShop(
         shopSnap.data(),
-        params.uid,
+        uid,
         "Shopkeeper"
       );
       const cleanFurniture = sanitizeFurnitureList(params.furniture, getAllowedFurnitureCap(existingShop.shopLevel));
@@ -5027,20 +5206,22 @@ async function saveShopManagementState(params) {
     if (error instanceof Error && !error.message.startsWith("{")) {
       throw error;
     }
-    handleFirestoreError(error, "update" /* UPDATE */, `shops/${params.uid}`);
+    handleFirestoreError(error, "update" /* UPDATE */, `shops/${uid}`);
   }
 }
 async function executeShopSaleTransaction(params) {
   if (!db) throw new Error("Firebase is not configured.");
-  const userRef = doc3(db, "users", params.uid);
-  const shopRef = doc3(db, "shops", params.uid);
-  const lbRef = doc3(db, "leaderboard", params.uid);
+  const uid = requireAuthenticatedUid(params.uid);
+  const userRef = doc3(db, "users", uid);
+  const shopRef = doc3(db, "shops", uid);
+  const lbRef = doc3(db, "leaderboard", uid);
   const txRef = doc3(db, "transactions", params.request.txId);
   try {
     return await runTransaction2(db, async (tx) => {
-      const [userSnap, shopSnap, existingTxSnap] = await Promise.all([
+      const [userSnap, shopSnap, lbSnap, existingTxSnap] = await Promise.all([
         tx.get(userRef),
         tx.get(shopRef),
+        tx.get(lbRef),
         tx.get(txRef)
       ]);
       if (existingTxSnap.exists()) {
@@ -5049,18 +5230,20 @@ async function executeShopSaleTransaction(params) {
       if (!userSnap.exists() || !shopSnap.exists()) {
         throw new Error("Account records missing.");
       }
-      const profile = resolveReturningProfile(userSnap.data(), params.uid);
+      const rawUser = userSnap.data();
+      const profile = resolveReturningProfile(rawUser, uid);
       const shop = resolveReturningShop(
         shopSnap.data(),
-        params.uid,
+        uid,
         profile.displayName
       );
       const sim = processCustomerSale({ profile, shop, request: params.request });
       if (!sim.valid) {
         throw new Error(sim.error ?? "Customer sale invalid.");
       }
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
       tx.set(txRef, {
-        uid: params.uid,
+        uid,
         type: "shop_sale",
         idempotencyKey: params.request.txId,
         amount: sim.grossRevenue,
@@ -5092,22 +5275,27 @@ async function executeShopSaleTransaction(params) {
         productPerformance: sim.nextProfile.productPerformance,
         dailySummary: sim.nextProfile.dailySummary,
         recentFeedback: sim.nextProfile.recentFeedback,
-        schemaVersion: SCHEMA_VERSION,
+        schemaVersion: targetSchemaVersion,
         lastSeenAt: serverTimestamp2()
       });
       tx.update(shopRef, {
         furniture: sim.nextShop.furniture,
         updatedAt: serverTimestamp2()
       });
-      tx.update(lbRef, {
-        playerLevel: sim.nextProfile.playerLevel,
-        totalSales: sim.nextProfile.totalSales,
-        lifetimeProfit: sim.nextProfile.lifetimeProfit,
-        businessValue: sim.nextProfile.businessValue,
-        shopLevel: sim.nextProfile.shopLevel,
-        updatedAt: serverTimestamp2()
-      });
-      return sim;
+      if (lbSnap.exists()) {
+        tx.update(lbRef, {
+          playerLevel: sim.nextProfile.playerLevel,
+          totalSales: sim.nextProfile.totalSales,
+          lifetimeProfit: sim.nextProfile.lifetimeProfit,
+          businessValue: sim.nextProfile.businessValue,
+          shopLevel: sim.nextProfile.shopLevel,
+          updatedAt: serverTimestamp2()
+        });
+      }
+      return {
+        ...sim,
+        nextProfile: { ...sim.nextProfile, schemaVersion: targetSchemaVersion }
+      };
     });
   } catch (error) {
     if (error instanceof Error && !error.message.startsWith("{")) {
@@ -5118,15 +5306,17 @@ async function executeShopSaleTransaction(params) {
 }
 async function upgradeShopLevelTransaction(params) {
   if (!db) throw new Error("Firebase is not configured.");
-  const userRef = doc3(db, "users", params.uid);
-  const shopRef = doc3(db, "shops", params.uid);
-  const lbRef = doc3(db, "leaderboard", params.uid);
+  const uid = requireAuthenticatedUid(params.uid);
+  const userRef = doc3(db, "users", uid);
+  const shopRef = doc3(db, "shops", uid);
+  const lbRef = doc3(db, "leaderboard", uid);
   const txRef = doc3(db, "transactions", params.txId);
   try {
     return await runTransaction2(db, async (tx) => {
-      const [userSnap, shopSnap, existingTxSnap] = await Promise.all([
+      const [userSnap, shopSnap, lbSnap, existingTxSnap] = await Promise.all([
         tx.get(userRef),
         tx.get(shopRef),
+        tx.get(lbRef),
         tx.get(txRef)
       ]);
       if (existingTxSnap.exists()) {
@@ -5135,18 +5325,20 @@ async function upgradeShopLevelTransaction(params) {
       if (!userSnap.exists() || !shopSnap.exists()) {
         throw new Error("Account records missing.");
       }
-      const profile = resolveReturningProfile(userSnap.data(), params.uid);
+      const rawUser = userSnap.data();
+      const profile = resolveReturningProfile(rawUser, uid);
       const shop = resolveReturningShop(
         shopSnap.data(),
-        params.uid,
+        uid,
         profile.displayName
       );
       const res = applyShopUpgrade({ profile, shop, txId: params.txId });
       if (!res.ok || !res.spec) {
         throw new Error(res.error ?? "Shop upgrade failed.");
       }
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
       tx.set(txRef, {
-        uid: params.uid,
+        uid,
         type: "shop_upgrade",
         idempotencyKey: params.txId,
         amount: res.spec.cost,
@@ -5163,21 +5355,25 @@ async function upgradeShopLevelTransaction(params) {
         unlockedProducts: res.nextProfile.unlockedProducts,
         lastTxId: params.txId,
         businessValue: res.nextProfile.businessValue,
-        schemaVersion: SCHEMA_VERSION,
+        schemaVersion: targetSchemaVersion,
         lastSeenAt: serverTimestamp2()
       });
       tx.update(shopRef, {
         shopLevel: res.nextShop.shopLevel,
         updatedAt: serverTimestamp2()
       });
-      tx.update(lbRef, {
-        playerLevel: res.nextProfile.playerLevel,
-        shopLevel: res.nextShop.shopLevel,
-        businessValue: res.nextProfile.businessValue,
-        updatedAt: serverTimestamp2()
-      });
+      if (lbSnap.exists()) {
+        tx.update(lbRef, {
+          playerLevel: res.nextProfile.playerLevel,
+          totalSales: res.nextProfile.totalSales,
+          lifetimeProfit: res.nextProfile.lifetimeProfit,
+          shopLevel: res.nextShop.shopLevel,
+          businessValue: res.nextProfile.businessValue,
+          updatedAt: serverTimestamp2()
+        });
+      }
       return {
-        profile: res.nextProfile,
+        profile: { ...res.nextProfile, schemaVersion: targetSchemaVersion },
         shop: res.nextShop,
         leveledUp: res.leveledUp
       };
@@ -5191,11 +5387,12 @@ async function upgradeShopLevelTransaction(params) {
 }
 async function awardPlayerMilestoneXp(params) {
   if (!db) throw new Error("Firebase is not configured.");
-  const userRef = doc3(db, "users", params.uid);
-  const lbRef = doc3(db, "leaderboard", params.uid);
+  const uid = requireAuthenticatedUid(params.uid);
+  const userRef = doc3(db, "users", uid);
+  const lbRef = doc3(db, "leaderboard", uid);
   try {
     return await runTransaction2(db, async (tx) => {
-      const snap = await tx.get(userRef);
+      const [snap, lbSnap] = await Promise.all([tx.get(userRef), tx.get(lbRef)]);
       if (!snap.exists()) {
         return applyGameplayMilestone({
           currentXp: 0,
@@ -5204,10 +5401,8 @@ async function awardPlayerMilestoneXp(params) {
           milestoneId: params.milestoneId
         });
       }
-      const existingProfile = resolveReturningProfile(
-        snap.data(),
-        params.uid
-      );
+      const rawUser = snap.data();
+      const existingProfile = resolveReturningProfile(rawUser, uid);
       const result = applyGameplayMilestone({
         currentXp: existingProfile.xp,
         currentLevel: existingProfile.playerLevel,
@@ -5220,18 +5415,27 @@ async function awardPlayerMilestoneXp(params) {
           updatedProfile: existingProfile
         };
       }
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
+      const repairFields = buildAction1UserRepairFields(rawUser, existingProfile);
       tx.update(userRef, {
+        ...repairFields,
         xp: result.nextXp,
         playerLevel: result.nextLevel,
         unlockedProducts: result.unlockedProducts,
         claimedMilestones: result.claimedMilestones,
-        schemaVersion: SCHEMA_VERSION,
+        schemaVersion: targetSchemaVersion,
         lastSeenAt: serverTimestamp2()
       });
-      tx.update(lbRef, {
-        playerLevel: result.nextLevel,
-        updatedAt: serverTimestamp2()
-      });
+      if (lbSnap.exists()) {
+        tx.update(lbRef, {
+          playerLevel: result.nextLevel,
+          totalSales: existingProfile.totalSales,
+          lifetimeProfit: existingProfile.lifetimeProfit,
+          businessValue: existingProfile.businessValue,
+          shopLevel: existingProfile.shopLevel,
+          updatedAt: serverTimestamp2()
+        });
+      }
       return {
         ...result,
         updatedProfile: {
@@ -5240,93 +5444,123 @@ async function awardPlayerMilestoneXp(params) {
           playerLevel: result.nextLevel,
           unlockedProducts: result.unlockedProducts,
           claimedMilestones: result.claimedMilestones,
-          schemaVersion: SCHEMA_VERSION
+          schemaVersion: targetSchemaVersion
         }
       };
     });
   } catch (error) {
-    handleFirestoreError(error, "update" /* UPDATE */, `users/${params.uid}`);
+    handleFirestoreError(error, "update" /* UPDATE */, `users/${uid}`);
   }
 }
 async function updatePlayerIdentity(params) {
   if (!db) throw new Error("Firebase is not configured.");
+  const uid = requireAuthenticatedUid(params.uid);
   const cleanName = sanitizeDisplayName(params.displayName);
   const cleanPhoto = sanitizePhotoUrl(params.photoURL);
   const cleanPreset = pickAvatarPreset(params.avatarPreset);
-  const batch = writeBatch(db);
-  batch.update(doc3(db, "users", params.uid), {
-    displayName: cleanName,
-    photoURL: cleanPhoto,
-    avatarPreset: cleanPreset,
-    lastSeenAt: serverTimestamp2()
-  });
-  batch.update(doc3(db, "leaderboard", params.uid), {
-    displayName: cleanName,
-    photoURL: cleanPhoto,
-    avatarPreset: cleanPreset,
-    updatedAt: serverTimestamp2()
-  });
+  const userRef = doc3(db, "users", uid);
+  const lbRef = doc3(db, "leaderboard", uid);
   try {
-    await batch.commit();
-    return { displayName: cleanName, photoURL: cleanPhoto, avatarPreset: cleanPreset };
+    return await runTransaction2(db, async (tx) => {
+      const [userSnap, lbSnap] = await Promise.all([tx.get(userRef), tx.get(lbRef)]);
+      if (!userSnap.exists()) {
+        throw new Error("Player profile not found.");
+      }
+      const rawUser = userSnap.data();
+      const resolved = resolveReturningProfile(rawUser, uid);
+      const repairFields = buildAction1UserRepairFields(rawUser, resolved);
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
+      tx.update(userRef, {
+        ...repairFields,
+        displayName: cleanName,
+        photoURL: cleanPhoto,
+        avatarPreset: cleanPreset,
+        schemaVersion: targetSchemaVersion,
+        lastSeenAt: serverTimestamp2()
+      });
+      if (lbSnap.exists()) {
+        tx.update(lbRef, {
+          displayName: cleanName,
+          photoURL: cleanPhoto,
+          avatarPreset: cleanPreset,
+          updatedAt: serverTimestamp2()
+        });
+      }
+      return { displayName: cleanName, photoURL: cleanPhoto, avatarPreset: cleanPreset };
+    });
   } catch (error) {
-    handleFirestoreError(error, "update" /* UPDATE */, `users/${params.uid}`);
+    handleFirestoreError(error, "update" /* UPDATE */, `users/${uid}`);
   }
 }
 async function updatePlayerShopName(params) {
   if (!db) throw new Error("Firebase is not configured.");
+  const uid = requireAuthenticatedUid(params.uid);
   const cleanShop = sanitizeShopName(params.shopName);
-  const batch = writeBatch(db);
-  batch.update(doc3(db, "shops", params.uid), {
-    shopName: cleanShop,
-    updatedAt: serverTimestamp2()
-  });
-  batch.update(doc3(db, "leaderboard", params.uid), {
-    shopName: cleanShop,
-    updatedAt: serverTimestamp2()
-  });
+  const shopRef = doc3(db, "shops", uid);
+  const lbRef = doc3(db, "leaderboard", uid);
   try {
-    await batch.commit();
-    return cleanShop;
+    return await runTransaction2(db, async (tx) => {
+      const [shopSnap, lbSnap] = await Promise.all([tx.get(shopRef), tx.get(lbRef)]);
+      if (!shopSnap.exists()) {
+        throw new Error("Shop record not found.");
+      }
+      tx.update(shopRef, {
+        shopName: cleanShop,
+        updatedAt: serverTimestamp2()
+      });
+      if (lbSnap.exists()) {
+        tx.update(lbRef, {
+          shopName: cleanShop,
+          updatedAt: serverTimestamp2()
+        });
+      }
+      return cleanShop;
+    });
   } catch (error) {
-    handleFirestoreError(error, "update" /* UPDATE */, `shops/${params.uid}`);
+    handleFirestoreError(error, "update" /* UPDATE */, `shops/${uid}`);
   }
 }
 async function syncCustomerFeedbackToCloud(params) {
   if (!db) throw new Error("Firebase is not configured.");
-  const userRef = doc3(db, "users", params.uid);
+  const uid = requireAuthenticatedUid(params.uid);
+  const userRef = doc3(db, "users", uid);
   try {
     return await runTransaction2(db, async (tx) => {
       const snap = await tx.get(userRef);
       if (!snap.exists()) return null;
-      const existingProfile = resolveReturningProfile(snap.data(), params.uid);
+      const rawUser = snap.data();
+      const existingProfile = resolveReturningProfile(rawUser, uid);
       if (existingProfile.recentFeedback.some((fb) => fb.id === params.event.id)) {
         return existingProfile;
       }
       const updated = applyCustomerFeedbackEvent(existingProfile, params.event);
+      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
+      const repairFields = buildAction1UserRepairFields(rawUser, existingProfile);
       tx.update(userRef, {
+        ...repairFields,
         customerSatisfaction: updated.customerSatisfaction,
         complaintsCount: updated.complaintsCount,
         dailySummary: updated.dailySummary,
         recentFeedback: updated.recentFeedback,
-        schemaVersion: SCHEMA_VERSION,
+        schemaVersion: targetSchemaVersion,
         lastSeenAt: serverTimestamp2()
       });
-      return updated;
+      return { ...updated, schemaVersion: targetSchemaVersion };
     });
   } catch (error) {
-    handleFirestoreError(error, "update" /* UPDATE */, `users/${params.uid}`);
+    handleFirestoreError(error, "update" /* UPDATE */, `users/${uid}`);
   }
 }
 async function syncOfflineQueueToFirestore(params) {
+  const uid = requireAuthenticatedUid(params.user?.uid);
   let loaded = await loadOrInitializePlayer(params.user);
-  const queue = await getPendingOfflineQueue(params.user.uid);
+  const queue = await getPendingOfflineQueue(uid);
   let syncedCount = 0;
   for (const op of queue) {
     try {
       if (op.kind === "milestone_xp") {
         const ms = await awardPlayerMilestoneXp({
-          uid: params.user.uid,
+          uid,
           milestoneId: op.milestoneId
         });
         if (ms.updatedProfile) {
@@ -5336,7 +5570,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "profile_identity") {
         const saved = await updatePlayerIdentity({
-          uid: params.user.uid,
+          uid,
           displayName: op.displayName,
           photoURL: op.photoURL,
           avatarPreset: op.avatarPreset
@@ -5347,7 +5581,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "customer_feedback") {
         const updatedProfile = await syncCustomerFeedbackToCloud({
-          uid: params.user.uid,
+          uid,
           event: op.event
         });
         if (updatedProfile) {
@@ -5357,7 +5591,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "shop_name") {
         const cleanName = await updatePlayerShopName({
-          uid: params.user.uid,
+          uid,
           shopName: op.shopName
         });
         loaded = { ...loaded, shop: { ...loaded.shop, shopName: cleanName } };
@@ -5365,7 +5599,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "market_purchase") {
         const res = await executeMarketCheckout({
-          uid: params.user.uid,
+          uid,
           idempotencyKey: op.txId,
           cart: op.cart,
           marketStock: op.marketStock
@@ -5375,7 +5609,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "bag_transfer") {
         const res = await transferBagToShopStorage({
-          uid: params.user.uid,
+          uid,
           transfers: op.transfers
         });
         loaded = { ...loaded, profile: res.profile, shop: res.shop };
@@ -5383,7 +5617,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "shop_management") {
         const res = await saveShopManagementState({
-          uid: params.user.uid,
+          uid,
           storage: op.storage,
           prices: op.prices,
           furniture: op.furniture,
@@ -5394,7 +5628,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "shop_sale") {
         const res = await executeShopSaleTransaction({
-          uid: params.user.uid,
+          uid,
           request: op.request
         });
         loaded = { ...loaded, profile: res.nextProfile, shop: res.nextShop };
@@ -5402,7 +5636,7 @@ async function syncOfflineQueueToFirestore(params) {
         syncedCount += 1;
       } else if (op.kind === "shop_upgrade") {
         const res = await upgradeShopLevelTransaction({
-          uid: params.user.uid,
+          uid,
           txId: op.txId
         });
         loaded = { ...loaded, profile: res.profile, shop: res.shop };
@@ -5418,7 +5652,7 @@ async function syncOfflineQueueToFirestore(params) {
       }
     }
   }
-  const remaining = await getPendingOfflineQueue(params.user.uid);
+  const remaining = await getPendingOfflineQueue(uid);
   await saveLocalAccountSnapshot({
     profile: loaded.profile,
     shop: loaded.shop,
@@ -12487,6 +12721,7 @@ function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose })
   const [photoURL, setPhotoURL] = useState7(profile.photoURL);
   const [avatarPreset, setAvatarPreset] = useState7(profile.avatarPreset);
   const [saving, setSaving] = useState7(false);
+  const [saveError, setSaveError] = useState7(null);
   const memberSince = authMeta?.creationTime
     ? new Date(authMeta.creationTime).toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" })
     : null;
@@ -12494,6 +12729,7 @@ function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose })
     e.preventDefault();
     if (!displayName.trim() || saving) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await onSaveProfile({
         displayName: displayName.trim(),
@@ -12501,6 +12737,8 @@ function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose })
         avatarPreset
       });
       onClose();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save your profile changes. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -12618,6 +12856,11 @@ function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose })
               preset.id
             )) })
           ] }),
+          saveError && /* @__PURE__ */ jsx15("div", {
+            role: "alert",
+            className: "rounded-xl border border-rose-300 dark:border-rose-500/40 bg-rose-50/90 dark:bg-rose-950/60 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200",
+            children: saveError
+          }),
           /* @__PURE__ */ jsxs13("div", { className: "flex items-center justify-end gap-2.5 pt-2", children: [
             /* @__PURE__ */ jsx15(
               "button",
@@ -14857,6 +15100,9 @@ function App() {
   }, [applyProfileState, applyShopState, isPreviewMode, refreshCachedAndQueue]);
   const hydrateSignedInSession = useCallback(
     async (firebaseUser) => {
+      if (!auth?.currentUser || firebaseUser.uid !== auth.currentUser.uid || !firebaseUser.emailVerified) {
+        return;
+      }
       const sameActiveSession = profileRef.current?.uid === firebaseUser.uid;
       setPendingVerificationUser(null);
       setAuthReasonNotice("");
@@ -14865,9 +15111,14 @@ function App() {
       setAuthError(null);
       setSaveStatus("saving");
       try {
-        const cachedSnap = await loadCachedAccountByUid(firebaseUser.uid);
+        const rawCached = await loadCachedAccountByUid(firebaseUser.uid);
+        const cachedSnap = rawCached && rawCached.uid === firebaseUser.uid && rawCached.profile?.uid === firebaseUser.uid && rawCached.shop?.ownerUid === firebaseUser.uid ? rawCached : null;
         const restoredStock = sameActiveSession ? marketStockRef.current : resolveCachedMarketStock(cachedSnap);
         if (navigator.onLine) {
+          try {
+            await firebaseUser.getIdToken(true);
+          } catch {
+          }
           setIsSyncingQueue(true);
           const syncRes = await syncOfflineQueueToFirestore({
             user: firebaseUser,
@@ -14901,7 +15152,8 @@ function App() {
       } catch (err) {
         console.error("Failed to load player save:", err);
         setIsSyncingQueue(false);
-        const fallback = await loadCachedAccountByUid(firebaseUser.uid);
+        const rawFallback = await loadCachedAccountByUid(firebaseUser.uid);
+        const fallback = rawFallback && rawFallback.uid === firebaseUser.uid && rawFallback.profile?.uid === firebaseUser.uid && rawFallback.shop?.ownerUid === firebaseUser.uid ? rawFallback : null;
         if (fallback) {
           applyProfileState(fallback.profile);
           applyShopState(fallback.shop);
