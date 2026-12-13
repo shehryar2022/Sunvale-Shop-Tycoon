@@ -1,11 +1,12 @@
-const CACHE_VERSION = "sunvale-pwa-v1";
+const CACHE_VERSION = "sunvale-pwa-v2";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
   "/manifest.json",
   "/icons/icon.svg",
   "/icons/icon-192.png",
-  "/icons/icon-512.png"
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png"
 ];
 
 const BYPASS_HOSTS = [

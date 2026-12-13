@@ -1,5 +1,9 @@
 # Changelog
 
+## Vercel Deployment & Project Configuration Repair
+- **Vercel Schema & Build Output (`vercel.json`, `package.json`, `scripts/check.mjs`)**: Configured `"framework": null` (Vercel `Other` preset), `"outputDirectory": "."`, `"installCommand": "npm install"`, and `"buildCommand": "npm run build"` to fix `Invalid request: framework` and `No Output Directory named "public"` errors without creating a fake `public` folder. Added JSON schema, asset existence, and `vercel.json` invariant checks in `scripts/check.mjs`, plus `"engines": { "node": ">=20" }` in `package.json`.
+- **Routing, API Parity & Caching (`vercel.json`, `api/health.js`, `server.js`, `sw.js`)**: Added missing Vercel serverless endpoint `/api/health.js`, guarded SPA fallback so `/api/*`, `/firebase-config.js`, PWA files, and unknown file extensions are never intercepted by `index.html`, added `no-store` headers on `/api/*`, `/firebase-config.js`, and `/index.html`, bumped `sw.js` cache to `sunvale-pwa-v2`, and added `.gitignore`.
+
 ## Firebase Secret & Authentication Audit Update
 - **Firebase Config & Project Isolation (`lib/gameValidation.js`, `index.html`)**: Added trimming/sanitization for runtime and environment Firebase Web App configuration, checked `FIREBASE_API_KEY` / `VITE_FIREBASE_API_KEY` / `NEXT_PUBLIC_FIREBASE_API_KEY` without ever reading `GOOGLE_API_KEY`, `GEMINI_API_KEY`, or Admin credentials, and enforced strict `sunvale-shop-tycoon` project isolation against mismatched overrides.
 - **Auth Error Diagnostics & UI (`index.html`)**: Mapped `auth/api-key-not-valid`, `auth/invalid-api-key`, `auth/unauthorized-domain`, and `auth/app-not-authorized` to actionable non-secret error messages, added `auth.useDeviceLanguage()`, and routed Google redirect errors directly to the `AuthModal` error alert banner.
