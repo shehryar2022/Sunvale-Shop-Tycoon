@@ -1,0 +1,897 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    // --- Authoritative Wholesale Catalog Pricing & Unlock Rules ---
+    function catalogPrice(pid) {
+      return pid == 'prod_apple_crate' ? 18
+        : pid == 'prod_citrus_box' ? 22
+        : pid == 'prod_vine_tomato' ? 16
+        : pid == 'prod_sourdough' ? 12
+        : pid == 'prod_brioche_box' ? 20
+        : pid == 'prod_espresso_tin' ? 30
+        : pid == 'prod_cedar_candle' ? 24
+        : pid == 'prod_ceramic_vase' ? 45
+        : pid == 'prod_picnic_throw' ? 55
+        : pid == 'prod_desk_fan' ? 40
+        : pid == 'prod_desk_lamp' ? 85
+        : pid == 'prod_mini_speaker' ? 110
+        : -1;
+    }
+
+    function catalogUnlockLevel(pid) {
+      return pid == 'prod_apple_crate' ? 1
+        : pid == 'prod_citrus_box' ? 1
+        : pid == 'prod_vine_tomato' ? 1
+        : pid == 'prod_sourdough' ? 1
+        : pid == 'prod_brioche_box' ? 2
+        : pid == 'prod_espresso_tin' ? 2
+        : pid == 'prod_cedar_candle' ? 2
+        : pid == 'prod_ceramic_vase' ? 3
+        : pid == 'prod_picnic_throw' ? 3
+        : pid == 'prod_desk_fan' ? 3
+        : pid == 'prod_desk_lamp' ? 4
+        : pid == 'prod_mini_speaker' ? 4
+        : 999;
+    }
+
+    // --- Retail price bounds (mirror src/market/catalogPreview.ts) ---
+    function catalogSuggestedRetail(pid) {
+      return pid == 'prod_apple_crate' ? 28
+        : pid == 'prod_citrus_box' ? 34
+        : pid == 'prod_vine_tomato' ? 25
+        : pid == 'prod_sourdough' ? 20
+        : pid == 'prod_brioche_box' ? 32
+        : pid == 'prod_espresso_tin' ? 48
+        : pid == 'prod_cedar_candle' ? 40
+        : pid == 'prod_ceramic_vase' ? 74
+        : pid == 'prod_picnic_throw' ? 88
+        : pid == 'prod_desk_fan' ? 64
+        : pid == 'prod_desk_lamp' ? 135
+        : pid == 'prod_mini_speaker' ? 175
+        : -1;
+    }
+
+    function catalogMaxRetail(pid) {
+      return pid == 'prod_apple_crate' ? 55
+        : pid == 'prod_citrus_box' ? 65
+        : pid == 'prod_vine_tomato' ? 48
+        : pid == 'prod_sourdough' ? 40
+        : pid == 'prod_brioche_box' ? 60
+        : pid == 'prod_espresso_tin' ? 85
+        : pid == 'prod_cedar_candle' ? 75
+        : pid == 'prod_ceramic_vase' ? 130
+        : pid == 'prod_picnic_throw' ? 150
+        : pid == 'prod_desk_fan' ? 110
+        : pid == 'prod_desk_lamp' ? 220
+        : pid == 'prod_mini_speaker' ? 280
+        : -1;
+    }
+
+    // A sale's unit price must equal the shop's own price for that SKU, clamped to the
+    // catalog max (the client does Math.min(maxRetail, Math.round(price))), or the
+    // suggested retail price when the shop has no price set.
+    function shopPriceOk(unitPrice, pid, prices) {
+      return catalogMaxRetail(pid) > 0
+        && (pid in prices
+          ? (prices[pid] >= catalogMaxRetail(pid)
+              ? unitPrice == catalogMaxRetail(pid)
+              : (unitPrice >= prices[pid] - 0.5 && unitPrice <= prices[pid] + 0.5))
+          : unitPrice == catalogSuggestedRetail(pid));
+    }
+
+    // Wholesale value of a SKU->quantity map (bag or shop storage). Used to stop
+    // swapping cheap goods for expensive ones while unit totals stay equal.
+    function bagValue(m) {
+      return m.get('prod_apple_crate', 0) * 18 + m.get('prod_citrus_box', 0) * 22 + m.get('prod_vine_tomato', 0) * 16 + m.get('prod_sourdough', 0) * 12 + m.get('prod_brioche_box', 0) * 20 + m.get('prod_espresso_tin', 0) * 30 + m.get('prod_cedar_candle', 0) * 24 + m.get('prod_ceramic_vase', 0) * 45 + m.get('prod_picnic_throw', 0) * 55 + m.get('prod_desk_fan', 0) * 40 + m.get('prod_desk_lamp', 0) * 85 + m.get('prod_mini_speaker', 0) * 110;
+    }
+
+    function slotValue(slots, idx) {
+      return idx < slots.size() && slots[idx] is map
+        && slots[idx].get('quantity', 0) is int
+        && slots[idx].get('quantity', 0) >= 0
+        && slots[idx].get('quantity', 0) <= 16
+        && catalogPrice(slots[idx].get('productId', '')) > 0
+        ? slots[idx].get('quantity', 0) * catalogPrice(slots[idx].get('productId', ''))
+        : 0;
+    }
+
+    function fixtureShelfValue(furniture, idx) {
+      return idx < furniture.size() && furniture[idx] is map
+        && furniture[idx].get('slots', []) is list
+        ? slotValue(furniture[idx].get('slots', []), 0)
+          + slotValue(furniture[idx].get('slots', []), 1)
+        : 0;
+    }
+
+    function totalFurnitureShelfValue(furniture) {
+      return fixtureShelfValue(furniture, 0) + fixtureShelfValue(furniture, 1) + fixtureShelfValue(furniture, 2) + fixtureShelfValue(furniture, 3) + fixtureShelfValue(furniture, 4) + fixtureShelfValue(furniture, 5) + fixtureShelfValue(furniture, 6) + fixtureShelfValue(furniture, 7) + fixtureShelfValue(furniture, 8) + fixtureShelfValue(furniture, 9) + fixtureShelfValue(furniture, 10) + fixtureShelfValue(furniture, 11) + fixtureShelfValue(furniture, 12) + fixtureShelfValue(furniture, 13) + fixtureShelfValue(furniture, 14) + fixtureShelfValue(furniture, 15) + fixtureShelfValue(furniture, 16) + fixtureShelfValue(furniture, 17) + fixtureShelfValue(furniture, 18) + fixtureShelfValue(furniture, 19) + fixtureShelfValue(furniture, 20) + fixtureShelfValue(furniture, 21) + fixtureShelfValue(furniture, 22) + fixtureShelfValue(furniture, 23);
+    }
+
+    function shopStockValue(storage, furniture) {
+      return bagValue(storage) + totalFurnitureShelfValue(furniture);
+    }
+
+    // XP per sale is max(12, round(qty*8 + 0.2*max(0, netProfit))).
+    function saleXpBonus(profitDelta) {
+      return profitDelta > 0 ? profitDelta * 0.2 : 0;
+    }
+
+    // Business value = cash + wholesale value of shop stock + upgrade equity.
+    // Highest wholesale price in the catalog is 110, so this is a hard ceiling.
+    function businessValueCeiling(profile, shop) {
+      return profile.cash
+        + 110 * (totalProductUnits(shop.storage) + totalFurnitureShelfUnits(shop.furniture))
+        + (profile.shopLevel - 1) * 1250
+        + 1;
+    }
+
+    function allValidSkus(m) {
+      return m is map && m.keys().hasOnly([
+        'prod_apple_crate', 'prod_citrus_box', 'prod_vine_tomato',
+        'prod_sourdough', 'prod_brioche_box', 'prod_espresso_tin',
+        'prod_cedar_candle', 'prod_ceramic_vase', 'prod_picnic_throw',
+        'prod_desk_fan', 'prod_desk_lamp', 'prod_mini_speaker'
+      ]);
+    }
+
+    function validIntQty(m, pid, maxQ) {
+      return !(pid in m) || (m[pid] is int && m[pid] >= 1 && m[pid] <= maxQ);
+    }
+
+    function isValidQuantityMap(m, maxQ) {
+      return allValidSkus(m)
+        && validIntQty(m, 'prod_apple_crate', maxQ)
+        && validIntQty(m, 'prod_citrus_box', maxQ)
+        && validIntQty(m, 'prod_vine_tomato', maxQ)
+        && validIntQty(m, 'prod_sourdough', maxQ)
+        && validIntQty(m, 'prod_brioche_box', maxQ)
+        && validIntQty(m, 'prod_espresso_tin', maxQ)
+        && validIntQty(m, 'prod_cedar_candle', maxQ)
+        && validIntQty(m, 'prod_ceramic_vase', maxQ)
+        && validIntQty(m, 'prod_picnic_throw', maxQ)
+        && validIntQty(m, 'prod_desk_fan', maxQ)
+        && validIntQty(m, 'prod_desk_lamp', maxQ)
+        && validIntQty(m, 'prod_mini_speaker', maxQ);
+    }
+
+    function totalProductUnits(m) {
+      return m.get('prod_apple_crate', 0)
+        + m.get('prod_citrus_box', 0)
+        + m.get('prod_vine_tomato', 0)
+        + m.get('prod_sourdough', 0)
+        + m.get('prod_brioche_box', 0)
+        + m.get('prod_espresso_tin', 0)
+        + m.get('prod_cedar_candle', 0)
+        + m.get('prod_ceramic_vase', 0)
+        + m.get('prod_picnic_throw', 0)
+        + m.get('prod_desk_fan', 0)
+        + m.get('prod_desk_lamp', 0)
+        + m.get('prod_mini_speaker', 0);
+    }
+
+    function validPriceVal(m, pid) {
+      return !(pid in m) || (m[pid] is number && m[pid] >= 1 && m[pid] <= 500);
+    }
+
+    function isValidPriceMap(m) {
+      return allValidSkus(m)
+        && validPriceVal(m, 'prod_apple_crate')
+        && validPriceVal(m, 'prod_citrus_box')
+        && validPriceVal(m, 'prod_vine_tomato')
+        && validPriceVal(m, 'prod_sourdough')
+        && validPriceVal(m, 'prod_brioche_box')
+        && validPriceVal(m, 'prod_espresso_tin')
+        && validPriceVal(m, 'prod_cedar_candle')
+        && validPriceVal(m, 'prod_ceramic_vase')
+        && validPriceVal(m, 'prod_picnic_throw')
+        && validPriceVal(m, 'prod_desk_fan')
+        && validPriceVal(m, 'prod_desk_lamp')
+        && validPriceVal(m, 'prod_mini_speaker');
+    }
+
+    function slotUnits(slots, idx) {
+      return idx < slots.size() && slots[idx] is map
+        && slots[idx].get('quantity', 0) is int
+        && slots[idx].get('quantity', 0) >= 0
+        && slots[idx].get('quantity', 0) <= 16
+        ? slots[idx].get('quantity', 0)
+        : 0;
+    }
+
+    function fixtureShelfUnits(furniture, idx) {
+      return idx < furniture.size() && furniture[idx] is map
+        && furniture[idx].get('slots', []) is list
+        ? slotUnits(furniture[idx].get('slots', []), 0)
+          + slotUnits(furniture[idx].get('slots', []), 1)
+        : 0;
+    }
+
+    function totalFurnitureShelfUnits(furniture) {
+      return fixtureShelfUnits(furniture, 0) + fixtureShelfUnits(furniture, 1)
+        + fixtureShelfUnits(furniture, 2) + fixtureShelfUnits(furniture, 3)
+        + fixtureShelfUnits(furniture, 4) + fixtureShelfUnits(furniture, 5)
+        + fixtureShelfUnits(furniture, 6) + fixtureShelfUnits(furniture, 7)
+        + fixtureShelfUnits(furniture, 8) + fixtureShelfUnits(furniture, 9)
+        + fixtureShelfUnits(furniture, 10) + fixtureShelfUnits(furniture, 11)
+        + fixtureShelfUnits(furniture, 12) + fixtureShelfUnits(furniture, 13)
+        + fixtureShelfUnits(furniture, 14) + fixtureShelfUnits(furniture, 15)
+        + fixtureShelfUnits(furniture, 16) + fixtureShelfUnits(furniture, 17)
+        + fixtureShelfUnits(furniture, 18) + fixtureShelfUnits(furniture, 19)
+        + fixtureShelfUnits(furniture, 20) + fixtureShelfUnits(furniture, 21)
+        + fixtureShelfUnits(furniture, 22) + fixtureShelfUnits(furniture, 23);
+    }
+
+    function lineCost(items, idx, playerLevel) {
+      return idx < items.size()
+        ? (items[idx] is map
+           && items[idx].keys().hasAll(['productId', 'quantity', 'unitPrice'])
+           && items[idx].keys().hasOnly(['productId', 'quantity', 'unitPrice'])
+           && items[idx].productId is string
+           && items[idx].quantity is int
+           && items[idx].quantity >= 1
+           && items[idx].quantity <= 40
+           && catalogPrice(items[idx].productId) > 0
+           && items[idx].unitPrice == catalogPrice(items[idx].productId)
+           && playerLevel >= catalogUnlockLevel(items[idx].productId)
+           ? items[idx].quantity * catalogPrice(items[idx].productId)
+           : -999999)
+        : 0;
+    }
+
+    function lineQty(items, idx) {
+      return idx < items.size() && items[idx] is map && items[idx].quantity is int
+        ? items[idx].quantity
+        : 0;
+    }
+
+    function computedOrderCost(items, playerLevel) {
+      return lineCost(items, 0, playerLevel) + lineCost(items, 1, playerLevel)
+        + lineCost(items, 2, playerLevel) + lineCost(items, 3, playerLevel)
+        + lineCost(items, 4, playerLevel) + lineCost(items, 5, playerLevel)
+        + lineCost(items, 6, playerLevel) + lineCost(items, 7, playerLevel);
+    }
+
+    function computedOrderQty(items) {
+      return lineQty(items, 0) + lineQty(items, 1)
+        + lineQty(items, 2) + lineQty(items, 3)
+        + lineQty(items, 4) + lineQty(items, 5)
+        + lineQty(items, 6) + lineQty(items, 7);
+    }
+
+    function isValidDailySummary(d) {
+      return d is map
+        && d.keys().hasAll([
+          'dayKey', 'salesCount', 'revenue', 'expenses',
+          'profit', 'customersServed', 'returningCustomers', 'complaints'
+        ])
+        && d.keys().hasOnly([
+          'dayKey', 'salesCount', 'revenue', 'expenses',
+          'profit', 'customersServed', 'returningCustomers', 'complaints'
+        ])
+        && d.dayKey is string && d.dayKey.size() >= 8 && d.dayKey.size() <= 16
+        && d.salesCount is int && d.salesCount >= 0
+        && d.revenue is number && d.revenue >= 0
+        && d.expenses is number && d.expenses >= 0
+        && d.profit is number
+        && d.customersServed is int && d.customersServed >= 0
+        && d.returningCustomers is int && d.returningCustomers >= 0
+        && d.complaints is int && d.complaints >= 0;
+    }
+
+    function isValidCustomization(c) {
+      return c is map
+        && c.keys().hasAll(['floorStyle', 'wallColor', 'accentColor', 'lightingPreset'])
+        && c.keys().hasOnly(['floorStyle', 'wallColor', 'accentColor', 'lightingPreset'])
+        && c.floorStyle is string && c.floorStyle.size() >= 1 && c.floorStyle.size() <= 32
+        && c.wallColor is string && c.wallColor.size() >= 1 && c.wallColor.size() <= 16
+        && c.accentColor is string && c.accentColor.size() >= 1 && c.accentColor.size() <= 16
+        && c.lightingPreset is string && c.lightingPreset.size() >= 1 && c.lightingPreset.size() <= 32;
+    }
+
+    function isValidPosition(p) {
+      return p is map
+        && p.keys().hasAll(['x', 'y', 'z'])
+        && p.keys().hasOnly(['x', 'y', 'z'])
+        && p.x is number && p.y is number && p.z is number;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'photoURL', 'avatarPreset',
+          'cash', 'playerLevel', 'xp', 'totalSales', 'lifetimeProfit',
+          'operatingExpensesPaid', 'customerSatisfaction', 'customersServed',
+          'returningCustomersServed', 'complaintsCount', 'productsSold',
+          'shopLevel', 'unlockedProducts', 'claimedMilestones', 'bag',
+          'bagCapacity', 'lastTxId', 'businessValue', 'productPerformance',
+          'dailySummary', 'recentFeedback', 'schemaVersion', 'createdAt', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'avatarPreset',
+          'cash', 'playerLevel', 'xp', 'totalSales', 'lifetimeProfit',
+          'operatingExpensesPaid', 'customerSatisfaction', 'customersServed',
+          'returningCustomersServed', 'complaintsCount', 'productsSold',
+          'shopLevel', 'unlockedProducts', 'claimedMilestones', 'bag',
+          'bagCapacity', 'lastTxId', 'businessValue', 'productPerformance',
+          'dailySummary', 'recentFeedback', 'schemaVersion', 'createdAt', 'lastSeenAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.avatarPreset is string && data.avatarPreset.size() >= 1 && data.avatarPreset.size() <= 32
+        && data.avatarPreset.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.cash is number && data.cash >= 0
+        && data.playerLevel is number && data.playerLevel >= 1 && data.playerLevel <= 50
+        && data.xp is number && data.xp >= 0 && data.xp <= 150000
+        && data.totalSales is number && data.totalSales >= 0
+        && data.lifetimeProfit is number
+        && data.operatingExpensesPaid is number && data.operatingExpensesPaid >= 0
+        && data.customerSatisfaction is number && data.customerSatisfaction >= 15 && data.customerSatisfaction <= 100
+        && data.customersServed is number && data.customersServed >= 0
+        && data.returningCustomersServed is number && data.returningCustomersServed >= 0
+        && data.complaintsCount is number && data.complaintsCount >= 0
+        && data.productsSold is number && data.productsSold >= 0
+        && data.shopLevel is number && data.shopLevel >= 1 && data.shopLevel <= 5
+        && data.unlockedProducts is number && data.unlockedProducts >= 0 && data.unlockedProducts <= 50
+        && data.claimedMilestones is list && data.claimedMilestones.size() <= 35
+        && (data.claimedMilestones.size() == 0 || (data.claimedMilestones[0] is string && data.claimedMilestones[0].size() <= 40))
+        && isValidQuantityMap(data.bag, 200)
+        && data.bagCapacity is int && data.bagCapacity >= 40 && data.bagCapacity <= 200
+        && totalProductUnits(data.bag) <= data.bagCapacity
+        && data.lastTxId is string && data.lastTxId.size() <= 128
+        && data.businessValue is number && data.businessValue >= 0
+        && allValidSkus(data.productPerformance)
+        && isValidDailySummary(data.dailySummary)
+        && data.recentFeedback is list && data.recentFeedback.size() <= 12
+        && (data.recentFeedback.size() == 0 || (
+          data.recentFeedback[0] is map
+          && data.recentFeedback[0].keys().hasAll([
+            'id', 'customerName', 'personality', 'sentiment',
+            'message', 'satisfactionDelta', 'timestamp'
+          ])
+          && data.recentFeedback[0].id is string && data.recentFeedback[0].id.size() <= 128
+          && data.recentFeedback[0].customerName is string && data.recentFeedback[0].customerName.size() <= 60
+          && data.recentFeedback[0].message is string && data.recentFeedback[0].message.size() <= 200
+        ))
+        && data.schemaVersion is number && data.schemaVersion >= 1
+        && data.createdAt is timestamp
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidShop(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'shopName', 'shopLevel', 'layoutVersion',
+          'customization', 'storage', 'prices', 'furniture', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'shopName', 'shopLevel', 'layoutVersion',
+          'customization', 'storage', 'prices', 'furniture', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 50
+        && data.shopLevel is number && data.shopLevel >= 1 && data.shopLevel <= 5
+        && data.layoutVersion is number && data.layoutVersion >= 1
+        && isValidCustomization(data.customization)
+        && isValidQuantityMap(data.storage, 999)
+        && isValidPriceMap(data.prices)
+        && data.furniture is list && data.furniture.size() <= 24
+        && (data.furniture.size() == 0 || (
+          data.furniture[0] is map
+          && data.furniture[0].keys().hasAll(['id', 'kind', 'gridX', 'gridZ', 'rotation', 'slots'])
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFurniture(data) {
+      return data.keys().hasAll(['ownerUid', 'furnitureType', 'position', 'rotation', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'furnitureType', 'position', 'rotation', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == request.auth.uid
+        && data.furnitureType is string && data.furnitureType.size() >= 1 && data.furnitureType.size() <= 40
+        && isValidPosition(data.position)
+        && data.rotation is number
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'photoURL', 'avatarPreset',
+          'shopName', 'totalSales', 'lifetimeProfit', 'businessValue',
+          'shopLevel', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'avatarPreset',
+          'shopName', 'playerLevel', 'totalSales', 'lifetimeProfit',
+          'businessValue', 'shopLevel', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.avatarPreset is string && data.avatarPreset.size() >= 1 && data.avatarPreset.size() <= 32
+        && data.avatarPreset.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 50
+        && (!('playerLevel' in data) || (data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 50))
+        && data.totalSales is number && data.totalSales >= 0
+        && data.lifetimeProfit is number
+        && data.businessValue is number && data.businessValue >= 0
+        && data.shopLevel is number && data.shopLevel >= 1 && data.shopLevel <= 5
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().cash == 5000
+        && incoming().playerLevel == 1
+        && incoming().xp == 0
+        && incoming().totalSales == 0
+        && incoming().lifetimeProfit == 0
+        && incoming().operatingExpensesPaid == 0
+        && incoming().customerSatisfaction == 80
+        && incoming().customersServed == 0
+        && incoming().returningCustomersServed == 0
+        && incoming().complaintsCount == 0
+        && incoming().productsSold == 0
+        && incoming().shopLevel == 1
+        && incoming().unlockedProducts == 4
+        && incoming().claimedMilestones.size() == 0
+        && incoming().bag.size() == 0
+        && incoming().bagCapacity == 40
+        && incoming().lastTxId == ''
+        && incoming().businessValue == 5000
+        && incoming().productPerformance.size() == 0
+        && incoming().recentFeedback.size() == 0
+        && incoming().createdAt == request.time
+        && incoming().lastSeenAt == request.time;
+      allow update: if isOwner(uid)
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().schemaVersion >= existing().schemaVersion
+        && incoming().lastSeenAt == request.time
+        && (
+          // Action 1: Profile customization, bag unload to shop, schema migration, or milestone XP
+          (
+            incoming().cash == existing().cash
+            && incoming().totalSales == existing().totalSales
+            && incoming().lifetimeProfit == existing().lifetimeProfit
+            && incoming().shopLevel == existing().shopLevel
+            && incoming().businessValue == existing().businessValue
+            && incoming().customersServed == existing().get('customersServed', 0)
+            && incoming().productsSold == existing().get('productsSold', 0)
+            && incoming().bagCapacity == existing().get('bagCapacity', 40)
+            && incoming().lastTxId == existing().get('lastTxId', '')
+            && totalProductUnits(incoming().bag) <= totalProductUnits(existing().get('bag', {}))
+            && bagValue(incoming().bag) <= bagValue(existing().get('bag', {}))
+            && incoming().xp >= existing().get('xp', 0)
+            && incoming().xp <= existing().get('xp', 0) + 250
+            && (incoming().xp == existing().get('xp', 0)
+              || incoming().claimedMilestones.size() == existing().get('claimedMilestones', []).size() + 1)
+            && (incoming().playerLevel == existing().get('playerLevel', 1)
+              || incoming().xp > existing().get('xp', 0))
+            && incoming().playerLevel >= existing().get('playerLevel', 1)
+            && incoming().playerLevel <= existing().get('playerLevel', 1) + 4
+            && incoming().unlockedProducts >= existing().get('unlockedProducts', 4)
+            && incoming().claimedMilestones.size() >= existing().get('claimedMilestones', []).size()
+            && incoming().claimedMilestones.size() <= existing().get('claimedMilestones', []).size() + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoURL', 'avatarPreset',
+              'bag', 'bagCapacity', 'lastTxId',
+              'playerLevel', 'xp', 'customersServed', 'returningCustomersServed',
+              'complaintsCount', 'productsSold', 'operatingExpensesPaid',
+              'customerSatisfaction', 'unlockedProducts', 'claimedMilestones',
+              'productPerformance', 'dailySummary', 'recentFeedback',
+              'lastSeenAt', 'schemaVersion'
+            ])
+          )
+          // Action 2: Atomic Market Checkout deduction
+          || (
+            incoming().cash >= 0
+            && incoming().cash < existing().cash
+            && incoming().totalSales == existing().totalSales
+            && incoming().lifetimeProfit == existing().lifetimeProfit
+            && incoming().shopLevel == existing().shopLevel
+            && incoming().lastTxId != existing().get('lastTxId', '')
+            && isValidId(incoming().lastTxId)
+            && !exists(/databases/$(database)/documents/transactions/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.type == 'market_purchase'
+            && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.uid == uid
+            && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount == existing().cash - incoming().cash
+            && totalProductUnits(incoming().bag) == totalProductUnits(existing().get('bag', {})) + getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount
+            && bagValue(incoming().bag) - bagValue(existing().get('bag', {})) == getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'cash', 'bag', 'lastTxId', 'schemaVersion', 'lastSeenAt'
+            ])
+          )
+          // Action 3: Atomic AI Customer Sale revenue & analytics
+          || (
+            incoming().lastTxId != existing().get('lastTxId', '')
+            && isValidId(incoming().lastTxId)
+            && !exists(/databases/$(database)/documents/transactions/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.type == 'shop_sale'
+            && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.uid == uid
+            && incoming().cash >= existing().cash
+            && incoming().cash - existing().cash >= getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount * 0.88 - 0.5
+            && incoming().cash - existing().cash <= getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount * 0.96 + 0.5
+            && incoming().lifetimeProfit == existing().lifetimeProfit + (incoming().cash - existing().cash)
+              - catalogPrice(getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.items[0].productId) * getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount
+            && incoming().operatingExpensesPaid == existing().get('operatingExpensesPaid', 0)
+              + (getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount - (incoming().cash - existing().cash))
+            && incoming().returningCustomersServed >= existing().get('returningCustomersServed', 0)
+            && incoming().returningCustomersServed <= existing().get('returningCustomersServed', 0) + 1
+            && incoming().complaintsCount >= existing().get('complaintsCount', 0)
+            && incoming().complaintsCount <= existing().get('complaintsCount', 0) + 1
+            && incoming().totalSales == existing().totalSales + getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount
+            && incoming().customersServed == existing().get('customersServed', 0) + 1
+            && incoming().productsSold == existing().get('productsSold', 0) + getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount
+            && incoming().shopLevel == existing().shopLevel
+            && incoming().xp >= existing().get('xp', 0)
+            && incoming().xp >= existing().get('xp', 0) + 12
+            && incoming().xp - existing().get('xp', 0) <= 13 + getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount * 8
+              + saleXpBonus(incoming().lifetimeProfit - existing().lifetimeProfit)
+            && incoming().playerLevel >= existing().get('playerLevel', 1)
+            && incoming().playerLevel <= existing().get('playerLevel', 1) + 4
+            && incoming().businessValue <= businessValueCeiling(incoming(), getAfter(/databases/$(database)/documents/shops/$(request.auth.uid)).data)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'cash', 'xp', 'playerLevel', 'totalSales', 'lifetimeProfit',
+              'operatingExpensesPaid', 'customerSatisfaction', 'customersServed',
+              'returningCustomersServed', 'complaintsCount', 'productsSold',
+              'unlockedProducts', 'lastTxId', 'businessValue', 'productPerformance',
+              'dailySummary', 'recentFeedback', 'schemaVersion', 'lastSeenAt'
+            ])
+          )
+          // Action 4: Atomic Shop Upgrade deduction
+          || (
+            incoming().lastTxId != existing().get('lastTxId', '')
+            && isValidId(incoming().lastTxId)
+            && !exists(/databases/$(database)/documents/transactions/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.type == 'shop_upgrade'
+            && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.uid == uid
+            && incoming().shopLevel == existing().shopLevel + 1
+            && incoming().shopLevel == getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount
+            && incoming().cash >= 0
+            && incoming().cash == existing().cash - getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount
+            && incoming().totalSales == existing().totalSales
+            && incoming().xp >= existing().get('xp', 0)
+            && incoming().xp <= existing().get('xp', 0) + 800
+            && incoming().playerLevel >= existing().get('playerLevel', 1)
+            && incoming().playerLevel <= existing().get('playerLevel', 1) + 4
+            && incoming().businessValue <= businessValueCeiling(incoming(), getAfter(/databases/$(database)/documents/shops/$(request.auth.uid)).data)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'cash', 'xp', 'playerLevel', 'shopLevel', 'bagCapacity',
+              'unlockedProducts', 'lastTxId', 'businessValue',
+              'schemaVersion', 'lastSeenAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /shops/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && isValidShop(incoming())
+        && incoming().shopLevel == 1
+        && incoming().storage.size() == 0
+        && totalFurnitureShelfUnits(incoming().furniture) == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(uid));
+      allow update: if isOwner(uid)
+        && isValidId(uid)
+        && isValidShop(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Inventory conservation unchanged OR bag -> storage transfer
+          (
+            incoming().shopLevel == existing().shopLevel
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'shopName', 'customization', 'layoutVersion',
+              'storage', 'prices', 'furniture', 'updatedAt'
+            ])
+            && (
+              (
+                (totalProductUnits(incoming().storage) + totalFurnitureShelfUnits(incoming().furniture))
+                  == (totalProductUnits(existing().get('storage', {})) + totalFurnitureShelfUnits(existing().get('furniture', [])))
+                && shopStockValue(incoming().storage, incoming().furniture)
+                  == shopStockValue(existing().get('storage', {}), existing().get('furniture', []))
+              )
+              || (
+                (totalProductUnits(incoming().storage) + totalFurnitureShelfUnits(incoming().furniture))
+                  > (totalProductUnits(existing().get('storage', {})) + totalFurnitureShelfUnits(existing().get('furniture', [])))
+                && existsAfter(/databases/$(database)/documents/users/$(uid))
+                && ((totalProductUnits(incoming().storage) + totalFurnitureShelfUnits(incoming().furniture))
+                  - (totalProductUnits(existing().get('storage', {})) + totalFurnitureShelfUnits(existing().get('furniture', []))))
+                  == (totalProductUnits(get(/databases/$(database)/documents/users/$(uid)).data.get('bag', {}))
+                    - totalProductUnits(getAfter(/databases/$(database)/documents/users/$(uid)).data.get('bag', {})))
+                && (shopStockValue(incoming().storage, incoming().furniture)
+                  - shopStockValue(existing().get('storage', {}), existing().get('furniture', [])))
+                  == (bagValue(get(/databases/$(database)/documents/users/$(uid)).data.get('bag', {}))
+                    - bagValue(getAfter(/databases/$(database)/documents/users/$(uid)).data.get('bag', {})))
+              )
+            )
+          )
+          // Action 2: Atomic AI customer purchase shelf decrement
+          || (
+            incoming().shopLevel == existing().shopLevel
+            && incoming().diff(existing()).affectedKeys().hasOnly(['furniture', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/users/$(uid))
+            && getAfter(/databases/$(database)/documents/users/$(uid)).data.lastTxId != get(/databases/$(database)/documents/users/$(uid)).data.get('lastTxId', '')
+            && existsAfter(/databases/$(database)/documents/transactions/$(getAfter(/databases/$(database)/documents/users/$(uid)).data.lastTxId))
+            && getAfter(/databases/$(database)/documents/transactions/$(getAfter(/databases/$(database)/documents/users/$(uid)).data.lastTxId)).data.type == 'shop_sale'
+            && totalFurnitureShelfUnits(existing().get('furniture', [])) - totalFurnitureShelfUnits(incoming().furniture)
+              == getAfter(/databases/$(database)/documents/transactions/$(getAfter(/databases/$(database)/documents/users/$(uid)).data.lastTxId)).data.itemCount
+            && totalFurnitureShelfValue(existing().get('furniture', [])) - totalFurnitureShelfValue(incoming().furniture)
+              == catalogPrice(getAfter(/databases/$(database)/documents/transactions/$(getAfter(/databases/$(database)/documents/users/$(uid)).data.lastTxId)).data.items[0].productId) * getAfter(/databases/$(database)/documents/transactions/$(getAfter(/databases/$(database)/documents/users/$(uid)).data.lastTxId)).data.itemCount
+          )
+          // Action 3: Atomic shop level upgrade
+          || (
+            incoming().shopLevel == existing().shopLevel + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['shopLevel', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/users/$(uid))
+            && getAfter(/databases/$(database)/documents/users/$(uid)).data.shopLevel == incoming().shopLevel
+          )
+        );
+      allow delete: if false;
+
+      match /furniture/{itemId} {
+        allow get: if isOwner(uid) && isValidId(uid) && isValidId(itemId)
+          && get(/databases/$(database)/documents/shops/$(uid)).data.ownerUid == request.auth.uid;
+        allow list: if isOwner(uid) && isValidId(uid)
+          && resource.data.ownerUid == request.auth.uid
+          && get(/databases/$(database)/documents/shops/$(uid)).data.ownerUid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(uid) && isValidId(itemId)
+          && isValidFurniture(incoming())
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/shops/$(uid)).data.ownerUid == request.auth.uid;
+        allow update: if isOwner(uid) && isValidId(uid) && isValidId(itemId)
+          && isValidFurniture(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['position', 'rotation', 'updatedAt'])
+          && get(/databases/$(database)/documents/shops/$(uid)).data.ownerUid == request.auth.uid;
+        allow delete: if isOwner(uid) && isValidId(uid) && isValidId(itemId)
+          && get(/databases/$(database)/documents/shops/$(uid)).data.ownerUid == request.auth.uid;
+      }
+
+      match /inventory/{sku} {
+        allow get: if isOwner(uid) && isValidId(uid) && isValidId(sku)
+          && get(/databases/$(database)/documents/shops/$(uid)).data.ownerUid == request.auth.uid;
+        allow list: if isOwner(uid) && isValidId(uid)
+          && resource.data.ownerUid == request.auth.uid
+          && get(/databases/$(database)/documents/shops/$(uid)).data.ownerUid == request.auth.uid;
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /catalog/{productId} {
+      allow get: if isVerified() && isValidId(productId);
+      allow list: if isVerified() && resource.data.available == true;
+      allow create, update, delete: if false;
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isVerified() && isValidId(transactionId)
+        && resource.data.uid == request.auth.uid;
+      allow list: if isVerified() && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(incoming().uid)
+        && isValidId(transactionId)
+        && incoming().keys().hasAll(['uid', 'type', 'amount', 'itemCount', 'items', 'idempotencyKey', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'type', 'amount', 'itemCount', 'items', 'idempotencyKey', 'createdAt'])
+        && incoming().idempotencyKey == transactionId
+        && transactionId.size() >= 8
+        && !exists(/databases/$(database)/documents/transactions/$(transactionId))
+        && incoming().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.lastTxId == transactionId
+        && (
+          (
+            incoming().type == 'market_purchase'
+            && incoming().items is list
+            && incoming().items.size() >= 1
+            && incoming().items.size() <= 8
+            && incoming().amount is number && incoming().amount > 0
+            && incoming().itemCount is int && incoming().itemCount >= 1 && incoming().itemCount <= 40
+            && incoming().amount == computedOrderCost(
+              incoming().items,
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('playerLevel', 1)
+            )
+            && incoming().itemCount == computedOrderQty(incoming().items)
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.cash >= incoming().amount
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.cash
+              == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.cash - incoming().amount
+          )
+          || (
+            incoming().type == 'shop_sale'
+            && incoming().items is list
+            && incoming().items.size() == 1
+            && incoming().items[0] is map
+            && incoming().items[0].keys().hasAll(['productId', 'quantity', 'unitPrice'])
+            && incoming().items[0].keys().hasOnly(['productId', 'quantity', 'unitPrice'])
+            && catalogPrice(incoming().items[0].productId) > 0
+            && incoming().items[0].quantity is int
+            && incoming().items[0].quantity >= 1
+            && incoming().items[0].quantity <= 16
+            && incoming().items[0].unitPrice is number
+            && incoming().items[0].unitPrice >= 1
+            && incoming().items[0].unitPrice <= 500
+            && incoming().itemCount == incoming().items[0].quantity
+            && incoming().amount == incoming().items[0].quantity * incoming().items[0].unitPrice
+            && exists(/databases/$(database)/documents/shops/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/shops/$(request.auth.uid))
+            && shopPriceOk(incoming().items[0].unitPrice, incoming().items[0].productId, get(/databases/$(database)/documents/shops/$(request.auth.uid)).data.get('prices', {}))
+            && totalFurnitureShelfUnits(get(/databases/$(database)/documents/shops/$(request.auth.uid)).data.get('furniture', [])) - totalFurnitureShelfUnits(getAfter(/databases/$(database)/documents/shops/$(request.auth.uid)).data.get('furniture', []))
+              == incoming().itemCount
+          )
+          || (
+            incoming().type == 'shop_upgrade'
+            && incoming().items is list
+            && incoming().items.size() == 0
+            && incoming().itemCount is int
+            && (
+              (incoming().itemCount == 2 && incoming().amount == 1500)
+              || (incoming().itemCount == 3 && incoming().amount == 3500)
+              || (incoming().itemCount == 4 && incoming().amount == 7000)
+              || (incoming().itemCount == 5 && incoming().amount == 12000)
+            )
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.cash >= incoming().amount
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.cash
+              == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.cash - incoming().amount
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    match /leaderboard/{uid} {
+      allow get: if isVerified() && isValidId(uid);
+      allow list: if isVerified() && resource.data.shopLevel >= 1;
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().totalSales == 0
+        && incoming().lifetimeProfit == 0
+        && incoming().shopLevel == 1
+        && incoming().businessValue == 5000
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(uid));
+      allow update: if isOwner(uid)
+        && isValidId(uid)
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Identity or shop signage update
+          (
+            incoming().totalSales == existing().totalSales
+            && incoming().lifetimeProfit == existing().lifetimeProfit
+            && incoming().businessValue == existing().businessValue
+            && incoming().shopLevel == existing().shopLevel
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoURL', 'avatarPreset', 'shopName', 'updatedAt'
+            ])
+          )
+          // Action 2: Atomic sync with verified users/{uid} progression
+          || (
+            existsAfter(/databases/$(database)/documents/users/$(uid))
+            && incoming().totalSales == getAfter(/databases/$(database)/documents/users/$(uid)).data.totalSales
+            && incoming().lifetimeProfit == getAfter(/databases/$(database)/documents/users/$(uid)).data.lifetimeProfit
+            && incoming().businessValue == getAfter(/databases/$(database)/documents/users/$(uid)).data.businessValue
+            && incoming().shopLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.shopLevel
+            && (!('playerLevel' in incoming())
+              || incoming().playerLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.playerLevel)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+    // ===== Multiplayer rooms (temporary session data; never touches users/shops) =====
+    match /rooms/{roomId} {
+      function room() { return resource.data; }
+      function isMember(uid) { return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(uid)); }
+      allow get, list: if isVerified();
+      allow create: if isVerified()
+        && incoming().hostUid == request.auth.uid
+        && incoming().playerCount == 1
+        && incoming().capacity is int && incoming().capacity >= 2 && incoming().capacity <= 8
+        && incoming().visibility in ['public', 'private']
+        && incoming().name is string && incoming().name.size() >= 3 && incoming().name.size() <= 40
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+      allow update: if isVerified() && (
+        // heartbeat by any member
+        (isMember(request.auth.uid) && request.resource.data.diff(room()).affectedKeys().hasOnly(['lastActive']))
+        // host changes settings
+        || (room().hostUid == request.auth.uid && request.resource.data.diff(room()).affectedKeys().hasOnly(['name', 'status', 'lastActive']))
+        // join: +1, within capacity, member doc created in same commit
+        || (!isMember(request.auth.uid) && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+            && request.resource.data.diff(room()).affectedKeys().hasOnly(['playerCount', 'lastActive'])
+            && incoming().playerCount == room().playerCount + 1 && incoming().playerCount <= room().capacity)
+        // leave (with optional host transfer): -1, own member doc removed
+        || (isMember(request.auth.uid) && !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+            && request.resource.data.diff(room()).affectedKeys().hasOnly(['playerCount', 'lastActive', 'hostUid', 'hostName', 'hostPhoto'])
+            && incoming().playerCount == room().playerCount - 1
+            && (incoming().hostUid == room().hostUid || (room().hostUid == request.auth.uid && isMember(incoming().hostUid))))
+        // host kicks a member: -1
+        || (room().hostUid == request.auth.uid && incoming().playerCount == room().playerCount - 1
+            && request.resource.data.diff(room()).affectedKeys().hasOnly(['playerCount']))
+      );
+      allow delete: if isVerified() && (room().hostUid == request.auth.uid || (room().playerCount == 1 && isMember(request.auth.uid)));
+
+      match /members/{uid} {
+        allow get, list: if isVerified();
+        allow create: if isVerified() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'joinedAt', 'pwHash'])
+          && request.resource.data.uid == uid
+          && (get(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount < get(/databases/$(database)/documents/rooms/$(roomId)).data.capacity
+              || getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == uid && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount == 1)
+          && (!exists(/databases/$(database)/documents/rooms/$(roomId)/secret/pw)
+              || request.resource.data.pwHash == get(/databases/$(database)/documents/rooms/$(roomId)/secret/pw).data.hash);
+        allow delete: if isVerified() && (uid == request.auth.uid
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid);
+        allow update: if false;
+      }
+      match /pos/{uid} {
+        allow read: if isVerified() && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+        allow create, update: if isVerified() && uid == request.auth.uid
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(uid))
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'x', 'y', 'z', 'yaw', 't'])
+          && request.resource.data.uid == uid
+          && request.resource.data.x is number && request.resource.data.z is number
+          && request.resource.data.x > -400 && request.resource.data.x < 400
+          && request.resource.data.z > -400 && request.resource.data.z < 400;
+        allow delete: if isVerified() && uid == request.auth.uid;
+      }
+      // Password hash: unreadable by clients; rules compare it server-side via get().
+      match /secret/{s} {
+        allow read, update, delete: if false;
+        allow create: if isVerified() && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid;
+      }
+    }
+  }
+}
