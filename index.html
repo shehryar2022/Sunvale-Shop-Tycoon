@@ -586,7 +586,7 @@ function handleFirestoreError(error, operationType, path, details) {
 
 // src/multiplayer/rooms.ts
 import { setDoc } from "firebase/firestore";
-var MAX_CAPACITY = 8;
+var MAX_CAPACITY = 5;
 var STALE_MS = 9e4;
 async function hashPw(roomId, pw) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${roomId}:${pw}`));
@@ -667,13 +667,22 @@ async function leaveRoom(roomId) {
 }
 async function kickMember(roomId, uid) {
   const database = requireDb();
+  const u = me();
+  if (uid === u.uid) {
+    throw new Error("Use Leave Room instead of removing yourself.");
+  }
   await runTransaction(database, async (tx) => {
     const snap = await tx.get(rd(roomId));
     if (!snap.exists()) return;
     const r = snap.data();
+    if (r.hostUid !== u.uid) {
+      throw new Error("Only the room host can remove players.");
+    }
+    const targetMember = await tx.get(md(roomId, uid));
+    if (!targetMember.exists() || r.playerCount <= 1) return;
     tx.delete(doc(database, "rooms", roomId, "pos", uid));
     tx.delete(md(roomId, uid));
-    tx.update(rd(roomId), { playerCount: Math.max(1, r.playerCount - 1) });
+    tx.update(rd(roomId), { playerCount: r.playerCount - 1 });
   });
 }
 async function closeRoom(roomId) {
@@ -1086,7 +1095,7 @@ var CHANGELOG_ITEMS = [
     version: "Multiplayer Update",
     date: "Core Release",
     highlights: [
-      "Create public or password-protected private rooms for 2 to 8 players.",
+      "Create public or password-protected private rooms for 2 to 5 players.",
       "Live Firestore room browser with instant search, transactional capacity checks, and host transfer.",
       "Shared Sunvale City exploration with interpolated remote player movement and private shop inventories."
     ]
@@ -1702,7 +1711,7 @@ function MainMenu({
                               }),
                               /* @__PURE__ */ jsx("span", {
                                 className: "font-mono-num text-[11px] font-semibold text-slate-500 dark:text-slate-400",
-                                children: "2–8 Players"
+                                children: "2–5 Players"
                               })
                             ]
                           }),
@@ -2211,7 +2220,7 @@ function Create({ onBack, onDone }) {
   const [vis, setVis] = useState("public");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
-  const [capacity, setCapacity] = useState(6);
+  const [capacity, setCapacity] = useState(5);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -3532,24 +3541,24 @@ var SHOP_UPGRADE_TIERS = [
     cost: 3500,
     xpReward: 300,
     bagBonus: 25,
-    maxFixturesBonus: 4,
-    perkSummary: "Cornerstone display spotlights, +25 Bag slots & wealthier neighborhood budgets."
+    maxFixturesBonus: 3,
+    perkSummary: "Cornerstone display spotlights, +25 Bag slots, +3 Fixture slots & wealthier neighborhood budgets."
   },
   {
     targetLevel: 4,
     cost: 7e3,
     xpReward: 480,
     bagBonus: 35,
-    maxFixturesBonus: 5,
-    perkSummary: "Boutique facade crown, +35 Bag slots & multi-item luxury customer trips."
+    maxFixturesBonus: 3,
+    perkSummary: "Boutique facade crown, +35 Bag slots, +3 Fixture slots & multi-item luxury customer trips."
   },
   {
     targetLevel: 5,
     cost: 12e3,
     xpReward: 750,
     bagBonus: 45,
-    maxFixturesBonus: 6,
-    perkSummary: "Sunvale Flagship Emporium crown, maximum capacity (+45 Bag) & prestige reputation."
+    maxFixturesBonus: 3,
+    perkSummary: "Sunvale Flagship Emporium crown, maximum capacity (+45 Bag, +3 Fixtures) & prestige reputation."
   }
 ];
 function getTodayDayKey() {
@@ -4143,7 +4152,8 @@ function buildInitialPlayerBundle(params) {
       totalSales: 0,
       lifetimeProfit: 0,
       businessValue: STARTING_CASH,
-      shopLevel: 1
+      shopLevel: 1,
+      schemaVersion: SCHEMA_VERSION
     }
   };
 }
@@ -4811,8 +4821,10 @@ async function removeQueuedTransaction(txId) {
 import {
   deleteField as deleteField2,
   doc as doc3,
+  getDoc as getDoc3,
   runTransaction as runTransaction2,
-  serverTimestamp as serverTimestamp2
+  serverTimestamp as serverTimestamp2,
+  setDoc as setDoc3
 } from "firebase/firestore";
 var USER_PROFILE_SCHEMA_KEYS = /* @__PURE__ */ new Set([
   "uid",
@@ -4867,6 +4879,7 @@ var LEADERBOARD_SCHEMA_KEYS = /* @__PURE__ */ new Set([
   "lifetimeProfit",
   "businessValue",
   "shopLevel",
+  "schemaVersion",
   "updatedAt"
 ]);
 function isFirestoreTimestamp(val) {
@@ -5104,6 +5117,7 @@ function isRawLeaderboardRuleReady(rawLb, uid) {
   if (typeof rawLb.avatarPreset !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(rawLb.avatarPreset)) return false;
   if (typeof rawLb.shopName !== "string" || rawLb.shopName.length < 1 || rawLb.shopName.length > 50) return false;
   if ("playerLevel" in rawLb && (typeof rawLb.playerLevel !== "number" || !Number.isInteger(rawLb.playerLevel) || rawLb.playerLevel < 1 || rawLb.playerLevel > 50)) return false;
+  if (typeof rawLb.schemaVersion !== "number" || !Number.isInteger(rawLb.schemaVersion) || rawLb.schemaVersion < SCHEMA_VERSION) return false;
   if (typeof rawLb.totalSales !== "number" || !Number.isFinite(rawLb.totalSales) || rawLb.totalSales < 0) return false;
   if (typeof rawLb.lifetimeProfit !== "number" || !Number.isFinite(rawLb.lifetimeProfit)) return false;
   if (typeof rawLb.businessValue !== "number" || !Number.isFinite(rawLb.businessValue) || rawLb.businessValue < 0) return false;
@@ -5113,7 +5127,10 @@ function isRawLeaderboardRuleReady(rawLb, uid) {
 }
 function buildLeaderboardAction1RepairPatch(rawLb, profile, shopName, uid, includePhotoBackfill) {
   if (!rawLb || typeof rawLb !== "object" || Array.isArray(rawLb)) return null;
+  const existingVer = typeof rawLb.schemaVersion === "number" && Number.isInteger(rawLb.schemaVersion) && rawLb.schemaVersion >= 1 ? rawLb.schemaVersion : 1;
+  const targetLbVer = Math.max(SCHEMA_VERSION, existingVer);
   const out = {
+    schemaVersion: targetLbVer,
     updatedAt: serverTimestamp2()
   };
   if (includePhotoBackfill || typeof rawLb.photoURL !== "string" || rawLb.photoURL.length > 500) {
@@ -5198,129 +5215,180 @@ async function loadOrInitializePlayer(user) {
   const shopRef = doc3(db, "shops", uid);
   const leaderboardRef = doc3(db, "leaderboard", uid);
   const diag = {
-    operationType: "write",
-    subOperation: "read_account_docs",
+    operationType: "get",
+    subOperation: "read_user_profile",
     targetPath: `users/${uid}`,
-    docExists: null,
+    docExists: {
+      user: false,
+      shop: false,
+      leaderboard: false
+    },
     changedFields: [],
     removedFields: [],
     schemaVersionFrom: null,
     schemaVersionTo: SCHEMA_VERSION
   };
   try {
-    return await runTransaction2(db, async (tx) => {
-      const [userSnap, shopSnap, lbSnap] = await Promise.all([
-        tx.get(userRef),
-        tx.get(shopRef),
-        tx.get(leaderboardRef)
-      ]);
-      diag.docExists = {
-        user: userSnap.exists(),
-        shop: shopSnap.exists(),
-        leaderboard: lbSnap.exists()
+    const initialDisplayName = user.displayName && user.displayName.trim() ? user.displayName : getPendingDisplayName(uid);
+    const initial = buildInitialPlayerBundle({
+      uid,
+      googleDisplayName: initialDisplayName,
+      googlePhotoUrl: user.photoURL
+    });
+    const authPhoto = sanitizePhotoUrl(user.photoURL);
+    let isFirstTimeSetup = false;
+    let resolvedProfile;
+    let targetSchemaVersion = SCHEMA_VERSION;
+    let needsPhotoBackfill = false;
+
+    const initialUserSnap = await getDoc3(userRef);
+    diag.docExists.user = initialUserSnap.exists();
+    if (!initialUserSnap.exists()) {
+      isFirstTimeSetup = true;
+      const createUserPayload = {
+        ...initial.userProfile,
+        createdAt: serverTimestamp2(),
+        lastSeenAt: serverTimestamp2()
       };
-      const initialDisplayName = user.displayName && user.displayName.trim() ? user.displayName : getPendingDisplayName(uid);
-      const initial = buildInitialPlayerBundle({
-        uid,
-        googleDisplayName: initialDisplayName,
-        googlePhotoUrl: user.photoURL
+      diag.operationType = "create";
+      diag.subOperation = "create_user_profile";
+      diag.targetPath = `users/${uid}`;
+      diag.changedFields = Object.keys(createUserPayload);
+      diag.removedFields = [];
+      logFirestoreWriteDiagnostic({
+        operation: "create",
+        subOperation: diag.subOperation,
+        path: diag.targetPath,
+        changedFields: diag.changedFields
       });
-      if (!userSnap.exists()) {
-        const createUserPayload = {
-          ...initial.userProfile,
-          createdAt: serverTimestamp2(),
+      await setDoc3(userRef, createUserPayload);
+      const verifiedUserSnap = await getDoc3(userRef);
+      diag.docExists.user = verifiedUserSnap.exists();
+      if (!verifiedUserSnap.exists()) {
+        throw new Error("Profile creation could not be verified. Please retry.");
+      }
+      resolvedProfile = resolveReturningProfile(verifiedUserSnap.data(), uid);
+      targetSchemaVersion = resolvedProfile.schemaVersion;
+    } else {
+      const userResult = await runTransaction2(db, async (tx) => {
+        const snap = await tx.get(userRef);
+        if (!snap.exists()) {
+          const createUserPayload = {
+            ...initial.userProfile,
+            createdAt: serverTimestamp2(),
+            lastSeenAt: serverTimestamp2()
+          };
+          tx.set(userRef, createUserPayload);
+          return { profile: initial.userProfile, schemaVer: SCHEMA_VERSION, photoBackfill: false, firstTime: true };
+        }
+        const rawUser = snap.data();
+        diag.schemaVersionFrom = typeof rawUser.schemaVersion === "number" ? rawUser.schemaVersion : null;
+        const existingProfile = resolveReturningProfile(rawUser, uid);
+        const photoBackfill = !existingProfile.photoURL && Boolean(authPhoto);
+        if (photoBackfill) {
+          existingProfile.photoURL = authPhoto;
+        }
+        const repairFields = buildAction1UserRepairFields(rawUser, existingProfile, uid);
+        const nextVer = nextSchemaVersionForUser(rawUser);
+        diag.schemaVersionTo = nextVer;
+        const needsSchemaBump = typeof rawUser.schemaVersion !== "number" || rawUser.schemaVersion < SCHEMA_VERSION;
+        const needsUserSchemaUpgrade = !isRawUserProfileRuleReady(rawUser, uid) || Object.keys(repairFields).length > 0 || needsSchemaBump;
+        const userExtraKeys = getExtraKeys(rawUser, USER_PROFILE_SCHEMA_KEYS);
+        const userUpdatePayload = needsUserSchemaUpgrade ? {
+          ...repairFields,
+          ...photoBackfill ? { photoURL: existingProfile.photoURL } : {},
+          schemaVersion: nextVer,
+          lastSeenAt: serverTimestamp2()
+        } : photoBackfill ? {
+          photoURL: existingProfile.photoURL,
+          lastSeenAt: serverTimestamp2()
+        } : {
           lastSeenAt: serverTimestamp2()
         };
-        diag.operationType = "create";
-        diag.subOperation = "create_user_profile";
+        diag.operationType = "update";
+        diag.subOperation = needsUserSchemaUpgrade ? "update_user_schema_repair" : photoBackfill ? "update_user_photo_backfill" : "update_user_last_seen";
         diag.targetPath = `users/${uid}`;
-        diag.changedFields = Object.keys(createUserPayload);
-        diag.removedFields = [];
+        diag.changedFields = Object.keys(userUpdatePayload).filter((k) => !userExtraKeys.includes(k));
+        diag.removedFields = userExtraKeys;
         logFirestoreWriteDiagnostic({
-          operation: "create",
+          operation: "update",
+          subOperation: diag.subOperation,
           path: diag.targetPath,
-          changedFields: diag.changedFields
+          changedFields: diag.changedFields,
+          removedFields: diag.removedFields,
+          schemaVersionFrom: diag.schemaVersionFrom,
+          schemaVersionTo: nextVer
         });
-        tx.set(userRef, createUserPayload);
-        if (!shopSnap.exists()) {
+        tx.update(userRef, userUpdatePayload);
+        return {
+          profile: {
+            ...existingProfile,
+            schemaVersion: nextVer
+          },
+          schemaVer: nextVer,
+          photoBackfill,
+          firstTime: false
+        };
+      });
+      const verifiedUserSnap = await getDoc3(userRef);
+      diag.docExists.user = verifiedUserSnap.exists();
+      if (!verifiedUserSnap.exists()) {
+        throw new Error("Player profile verification failed after update.");
+      }
+      isFirstTimeSetup = userResult.firstTime;
+      resolvedProfile = userResult.profile;
+      targetSchemaVersion = userResult.schemaVer;
+      needsPhotoBackfill = userResult.photoBackfill;
+    }
+
+    let shopData = {
+      ...initial.shopData,
+      shopName: sanitizeShopName(void 0, resolvedProfile.displayName)
+    };
+    const shopSnap = await getDoc3(shopRef);
+    diag.docExists.shop = shopSnap.exists();
+    if (!shopSnap.exists()) {
+      const createShopPayload = {
+        ...shopData,
+        createdAt: serverTimestamp2(),
+        updatedAt: serverTimestamp2()
+      };
+      diag.operationType = "create";
+      diag.subOperation = isFirstTimeSetup ? "create_shop_on_init" : "create_missing_shop";
+      diag.targetPath = `shops/${uid}`;
+      diag.changedFields = Object.keys(createShopPayload);
+      diag.removedFields = [];
+      logFirestoreWriteDiagnostic({
+        operation: "create",
+        subOperation: diag.subOperation,
+        path: diag.targetPath,
+        changedFields: diag.changedFields
+      });
+      await setDoc3(shopRef, createShopPayload);
+      diag.docExists.shop = true;
+    } else {
+      shopData = await runTransaction2(db, async (tx) => {
+        const snap = await tx.get(shopRef);
+        if (!snap.exists()) {
           const createShopPayload = {
-            ...initial.shopData,
+            ...shopData,
             createdAt: serverTimestamp2(),
             updatedAt: serverTimestamp2()
           };
-          diag.subOperation = "create_shop_on_init";
-          diag.targetPath = `shops/${uid}`;
-          diag.changedFields = Object.keys(createShopPayload);
           tx.set(shopRef, createShopPayload);
+          return shopData;
         }
-        if (!lbSnap.exists()) {
-          const createLbPayload = {
-            ...initial.leaderboardEntry,
-            updatedAt: serverTimestamp2()
-          };
-          diag.subOperation = "create_leaderboard_on_init";
-          diag.targetPath = `leaderboard/${uid}`;
-          diag.changedFields = Object.keys(createLbPayload);
-          tx.set(leaderboardRef, createLbPayload);
-        }
-        return {
-          profile: initial.userProfile,
-          shop: shopSnap.exists() ? resolveReturningShop(shopSnap.data(), uid, initial.userProfile.displayName) : initial.shopData,
-          isFirstTimeSetup: true
-        };
-      }
-      const rawUser = userSnap.data();
-      diag.schemaVersionFrom = typeof rawUser.schemaVersion === "number" ? rawUser.schemaVersion : null;
-      const existingProfile = resolveReturningProfile(rawUser, uid);
-      const authPhoto = sanitizePhotoUrl(user.photoURL);
-      const needsPhotoBackfill = !existingProfile.photoURL && Boolean(authPhoto);
-      if (needsPhotoBackfill) {
-        existingProfile.photoURL = authPhoto;
-      }
-      const repairFields = buildAction1UserRepairFields(rawUser, existingProfile, uid);
-      const targetSchemaVersion = nextSchemaVersionForUser(rawUser);
-      diag.schemaVersionTo = targetSchemaVersion;
-      const needsSchemaBump = typeof rawUser.schemaVersion !== "number" || rawUser.schemaVersion < SCHEMA_VERSION;
-      const needsUserSchemaUpgrade = !isRawUserProfileRuleReady(rawUser, uid) || Object.keys(repairFields).length > 0 || needsSchemaBump;
-      const userExtraKeys = getExtraKeys(rawUser, USER_PROFILE_SCHEMA_KEYS);
-      const userUpdatePayload = needsUserSchemaUpgrade ? {
-        ...repairFields,
-        ...needsPhotoBackfill ? { photoURL: existingProfile.photoURL } : {},
-        schemaVersion: targetSchemaVersion,
-        lastSeenAt: serverTimestamp2()
-      } : needsPhotoBackfill ? {
-        photoURL: existingProfile.photoURL,
-        lastSeenAt: serverTimestamp2()
-      } : {
-        lastSeenAt: serverTimestamp2()
-      };
-      diag.operationType = "update";
-      diag.subOperation = needsUserSchemaUpgrade ? "update_user_schema_repair" : needsPhotoBackfill ? "update_user_photo_backfill" : "update_user_last_seen";
-      diag.targetPath = `users/${uid}`;
-      diag.changedFields = Object.keys(userUpdatePayload).filter((k) => !userExtraKeys.includes(k));
-      diag.removedFields = userExtraKeys;
-      logFirestoreWriteDiagnostic({
-        operation: "update",
-        subOperation: diag.subOperation,
-        path: diag.targetPath,
-        changedFields: diag.changedFields,
-        removedFields: diag.removedFields,
-        schemaVersionFrom: diag.schemaVersionFrom,
-        schemaVersionTo: targetSchemaVersion
-      });
-      tx.update(userRef, userUpdatePayload);
-      let shopData;
-      if (shopSnap.exists()) {
-        const rawShop = shopSnap.data();
-        shopData = resolveReturningShop(rawShop, uid, existingProfile.displayName);
+        const rawShop = snap.data();
+        const resolvedShop = resolveReturningShop(rawShop, uid, resolvedProfile.displayName);
         if (!isRawShopRuleReady(rawShop, uid)) {
-          const shopRepairFields = buildShopAction1RepairFields(rawShop, shopData, uid);
+          const shopRepairFields = buildShopAction1RepairFields(rawShop, resolvedShop, uid);
           const shopExtraKeys = getExtraKeys(rawShop, SHOP_SCHEMA_KEYS);
           if (Object.keys(shopRepairFields).length > 0) {
             const shopUpdatePayload = {
               ...shopRepairFields,
               updatedAt: serverTimestamp2()
             };
+            diag.operationType = "update";
             diag.subOperation = "update_shop_schema_repair";
             diag.targetPath = `shops/${uid}`;
             diag.changedFields = Object.keys(shopUpdatePayload).filter((k) => !shopExtraKeys.includes(k));
@@ -5335,72 +5403,81 @@ async function loadOrInitializePlayer(user) {
             tx.update(shopRef, shopUpdatePayload);
           }
         }
-      } else {
-        shopData = initial.shopData;
-        const createShopPayload = {
-          ...shopData,
-          createdAt: serverTimestamp2(),
-          updatedAt: serverTimestamp2()
-        };
-        diag.subOperation = "create_missing_shop";
-        diag.targetPath = `shops/${uid}`;
-        diag.changedFields = Object.keys(createShopPayload);
-        diag.removedFields = [];
-        tx.set(shopRef, createShopPayload);
-      }
-      if (!lbSnap.exists()) {
-        const canCreateInitialLb = existingProfile.totalSales === 0 && existingProfile.lifetimeProfit === 0 && existingProfile.shopLevel === 1 && existingProfile.businessValue === STARTING_CASH;
-        if (canCreateInitialLb) {
-          const createLbPayload = {
-            uid,
-            displayName: existingProfile.displayName,
-            photoURL: existingProfile.photoURL,
-            avatarPreset: existingProfile.avatarPreset,
-            shopName: shopData.shopName,
-            playerLevel: existingProfile.playerLevel,
-            totalSales: 0,
-            lifetimeProfit: 0,
-            businessValue: STARTING_CASH,
-            shopLevel: 1,
-            updatedAt: serverTimestamp2()
-          };
-          diag.subOperation = "create_missing_leaderboard";
-          diag.targetPath = `leaderboard/${uid}`;
-          diag.changedFields = Object.keys(createLbPayload);
-          diag.removedFields = [];
-          tx.set(leaderboardRef, createLbPayload);
-        }
-      } else {
-        const rawLb = lbSnap.data();
-        const needsLbPhotoBackfill = needsPhotoBackfill && !rawLb.photoURL;
-        if (needsLbPhotoBackfill || !isRawLeaderboardRuleReady(rawLb, uid)) {
-          const lbPatch = buildLeaderboardAction1RepairPatch(rawLb, existingProfile, shopData.shopName, uid, needsLbPhotoBackfill);
-          if (lbPatch) {
-            const lbExtraKeys = getExtraKeys(rawLb, LEADERBOARD_SCHEMA_KEYS);
-            diag.subOperation = needsLbPhotoBackfill ? "update_leaderboard_photo_backfill" : "update_leaderboard_schema_repair";
-            diag.targetPath = `leaderboard/${uid}`;
-            diag.changedFields = Object.keys(lbPatch).filter((k) => !lbExtraKeys.includes(k));
-            diag.removedFields = lbExtraKeys;
-            logFirestoreWriteDiagnostic({
-              operation: "update",
-              subOperation: diag.subOperation,
-              path: diag.targetPath,
-              changedFields: diag.changedFields,
-              removedFields: diag.removedFields
-            });
-            tx.update(leaderboardRef, lbPatch);
-          }
-        }
-      }
-      return {
-        profile: {
-          ...existingProfile,
-          schemaVersion: targetSchemaVersion
-        },
-        shop: shopData,
-        isFirstTimeSetup: false
+        return resolvedShop;
+      });
+    }
+
+    diag.operationType = "get";
+    diag.subOperation = "check_leaderboard_after_user_verified";
+    diag.targetPath = `leaderboard/${uid}`;
+    const lbSnap = await getDoc3(leaderboardRef);
+    diag.docExists.leaderboard = lbSnap.exists();
+    if (!lbSnap.exists()) {
+      const createLbPayload = {
+        uid,
+        displayName: resolvedProfile.displayName,
+        photoURL: resolvedProfile.photoURL,
+        avatarPreset: resolvedProfile.avatarPreset,
+        shopName: shopData.shopName,
+        playerLevel: resolvedProfile.playerLevel,
+        totalSales: resolvedProfile.totalSales,
+        lifetimeProfit: resolvedProfile.lifetimeProfit,
+        businessValue: resolvedProfile.businessValue,
+        shopLevel: resolvedProfile.shopLevel,
+        schemaVersion: targetSchemaVersion,
+        updatedAt: serverTimestamp2()
       };
-    });
+      diag.operationType = "create";
+      diag.subOperation = isFirstTimeSetup ? "create_leaderboard_on_init" : "create_missing_leaderboard";
+      diag.targetPath = `leaderboard/${uid}`;
+      diag.changedFields = Object.keys(createLbPayload);
+      diag.removedFields = [];
+      logFirestoreWriteDiagnostic({
+        operation: "create",
+        subOperation: diag.subOperation,
+        path: diag.targetPath,
+        changedFields: diag.changedFields,
+        schemaVersionTo: targetSchemaVersion
+      });
+      await setDoc3(leaderboardRef, createLbPayload);
+      diag.docExists.leaderboard = true;
+    } else {
+      const rawLb = lbSnap.data();
+      const needsLbPhotoBackfill = needsPhotoBackfill && !rawLb.photoURL;
+      if (needsLbPhotoBackfill || !isRawLeaderboardRuleReady(rawLb, uid)) {
+        await runTransaction2(db, async (tx) => {
+          const snap = await tx.get(leaderboardRef);
+          if (!snap.exists()) return;
+          const currentRawLb = snap.data();
+          const lbPatch = buildLeaderboardAction1RepairPatch(currentRawLb, resolvedProfile, shopData.shopName, uid, needsLbPhotoBackfill);
+          if (!lbPatch) return;
+          const lbExtraKeys = getExtraKeys(currentRawLb, LEADERBOARD_SCHEMA_KEYS);
+          diag.operationType = "update";
+          diag.subOperation = needsLbPhotoBackfill ? "update_leaderboard_photo_backfill" : "update_leaderboard_schema_repair";
+          diag.targetPath = `leaderboard/${uid}`;
+          diag.changedFields = Object.keys(lbPatch).filter((k) => !lbExtraKeys.includes(k));
+          diag.removedFields = lbExtraKeys;
+          logFirestoreWriteDiagnostic({
+            operation: "update",
+            subOperation: diag.subOperation,
+            path: diag.targetPath,
+            changedFields: diag.changedFields,
+            removedFields: diag.removedFields,
+            schemaVersionTo: lbPatch.schemaVersion
+          });
+          tx.update(leaderboardRef, lbPatch);
+        });
+      }
+    }
+
+    return {
+      profile: {
+        ...resolvedProfile,
+        schemaVersion: targetSchemaVersion
+      },
+      shop: shopData,
+      isFirstTimeSetup
+    };
   } catch (error) {
     handleFirestoreError(error, diag.operationType, diag.targetPath, diag);
   }
@@ -5713,6 +5790,7 @@ async function executeShopSaleTransaction(params) {
           lifetimeProfit: sim.nextProfile.lifetimeProfit,
           businessValue: sim.nextProfile.businessValue,
           shopLevel: sim.nextProfile.shopLevel,
+          schemaVersion: targetSchemaVersion,
           updatedAt: serverTimestamp2()
         };
         diag.targetPath = `leaderboard/${uid}`;
@@ -5807,6 +5885,7 @@ async function upgradeShopLevelTransaction(params) {
           lifetimeProfit: res.nextProfile.lifetimeProfit,
           shopLevel: res.nextShop.shopLevel,
           businessValue: res.nextProfile.businessValue,
+          schemaVersion: targetSchemaVersion,
           updatedAt: serverTimestamp2()
         };
         diag.targetPath = `leaderboard/${uid}`;
@@ -5884,6 +5963,7 @@ async function awardPlayerMilestoneXp(params) {
           lifetimeProfit: existingProfile.lifetimeProfit,
           businessValue: existingProfile.businessValue,
           shopLevel: existingProfile.shopLevel,
+          schemaVersion: targetSchemaVersion,
           updatedAt: serverTimestamp2()
         };
         diag.targetPath = `leaderboard/${uid}`;
@@ -13908,6 +13988,7 @@ function ShopModal({
 }) {
   const [activeTab, setActiveTab] = useState9(initialTab);
   const [nameInput, setNameInput] = useState9(shop.shopName);
+  const [priceDrafts, setPriceDrafts] = useState9({});
   const [saving, setSaving] = useState9(false);
   const [feedback, setFeedback] = useState9(null);
   const [errorMsg, setErrorMsg] = useState9(null);
@@ -13921,6 +14002,12 @@ function ShopModal({
   useEffect5(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+  useEffect5(() => {
+    setNameInput(shop.shopName);
+  }, [shop.shopName]);
+  useEffect5(() => {
+    setPriceDrafts({});
+  }, [shop.prices]);
   useEffect5(() => {
     if (focusedFurnitureId) setSelectedFurnitureId(focusedFurnitureId);
   }, [focusedFurnitureId]);
@@ -14019,6 +14106,13 @@ function ShopModal({
     const catalog = CATALOG_BY_ID.get(productId);
     if (!catalog) return;
     const clamped = Math.min(catalog.maxRetailPrice, Math.max(1, Math.round(newPrice)));
+    setPriceDrafts((prev) => {
+      if (!(productId in prev)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
+    if ((shop.prices[productId] ?? catalog.suggestedRetail) === clamped) return;
     const nextPrices = { ...shop.prices, [productId]: clamped };
     void runAction(
       () => onSaveShopManagement({
@@ -14029,6 +14123,20 @@ function ShopModal({
       }),
       `Updated ${catalog.name} price to ${formatCurrency(clamped)}.`
     );
+  };
+  const commitPriceDraft = (productId, fallbackPrice) => {
+    const raw = priceDrafts[productId];
+    if (raw === void 0) return;
+    const parsed = Number(raw);
+    if (!raw.trim() || !Number.isFinite(parsed)) {
+      setPriceDrafts((prev) => {
+        const next = { ...prev };
+        delete next[productId];
+        return next;
+      });
+      return;
+    }
+    handlePriceChange(productId, parsed || fallbackPrice);
   };
   const handleGridCellClick = (gridX, gridZ) => {
     setErrorMsg(null);
@@ -14423,8 +14531,18 @@ function ShopModal({
                               "data-testid": `price-input-${productId}`,
                               min: 1,
                               max: item.maxRetailPrice,
-                              value: price,
-                              onChange: (e) => handlePriceChange(productId, Number(e.target.value)),
+                              value: priceDrafts[productId] ?? String(price),
+                              onChange: (e) => {
+                                const val = e.target.value;
+                                setPriceDrafts((prev) => ({ ...prev, [productId]: val }));
+                              },
+                              onBlur: () => commitPriceDraft(productId, price),
+                              onKeyDown: (e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  commitPriceDraft(productId, price);
+                                }
+                              },
                               className: "font-mono-num w-16 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900/80 px-2 py-1 text-center text-xs font-bold text-slate-900 dark:text-white"
                             }
                           ),

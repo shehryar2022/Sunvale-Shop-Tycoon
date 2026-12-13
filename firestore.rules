@@ -444,7 +444,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'displayName', 'photoURL', 'avatarPreset',
           'shopName', 'playerLevel', 'totalSales', 'lifetimeProfit',
-          'businessValue', 'shopLevel', 'updatedAt'
+          'businessValue', 'shopLevel', 'schemaVersion', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
@@ -454,6 +454,7 @@ service cloud.firestore {
         && data.avatarPreset.matches('^[a-zA-Z0-9_\\-]+$')
         && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 50
         && (!('playerLevel' in data) || (data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 50))
+        && (!('schemaVersion' in data) || (data.schemaVersion is int && data.schemaVersion >= 1))
         && data.totalSales is number && data.totalSales >= 0
         && data.lifetimeProfit is number
         && data.businessValue is number && data.businessValue >= 0
@@ -665,7 +666,8 @@ service cloud.firestore {
             && incoming().productsSold == existing().get('productsSold', 0) + getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount
             && incoming().shopLevel == existing().shopLevel
             && incoming().xp >= existing().get('xp', 0)
-            && incoming().xp >= existing().get('xp', 0) + 12
+            && (incoming().xp >= existing().get('xp', 0) + 12
+              || (incoming().xp == 150000 && existing().get('xp', 0) >= 149988))
             && incoming().xp - existing().get('xp', 0) <= 13 + getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount * 8
               + saleXpBonus(incoming().lifetimeProfit - existing().lifetimeProfit)
             && incoming().playerLevel >= existing().get('playerLevel', 1)
@@ -899,19 +901,34 @@ service cloud.firestore {
       allow create: if isOwner(uid)
         && isValidId(uid)
         && isValidLeaderboardEntry(incoming())
-        && incoming().totalSales == 0
-        && incoming().lifetimeProfit == 0
-        && incoming().shopLevel == 1
-        && incoming().businessValue == 5000
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/users/$(uid));
+        && (exists(/databases/$(database)/documents/users/$(uid))
+            || existsAfter(/databases/$(database)/documents/users/$(uid)))
+        && (
+          (
+            incoming().totalSales == 0
+            && incoming().lifetimeProfit == 0
+            && incoming().shopLevel == 1
+            && incoming().businessValue == 5000
+            && (!('playerLevel' in incoming()) || incoming().playerLevel == 1)
+          )
+          || (
+            exists(/databases/$(database)/documents/users/$(uid))
+            && incoming().totalSales == get(/databases/$(database)/documents/users/$(uid)).data.totalSales
+            && incoming().lifetimeProfit == get(/databases/$(database)/documents/users/$(uid)).data.lifetimeProfit
+            && incoming().shopLevel == get(/databases/$(database)/documents/users/$(uid)).data.shopLevel
+            && incoming().businessValue == get(/databases/$(database)/documents/users/$(uid)).data.businessValue
+            && (!('playerLevel' in incoming())
+                || incoming().playerLevel == get(/databases/$(database)/documents/users/$(uid)).data.playerLevel)
+          )
+        );
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidLeaderboardEntry(incoming())
         && incoming().uid == uid
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Identity or shop signage update (or legacy field cleanup)
+          // Action 1: Identity, signage, schemaVersion, or legacy field cleanup
           (
             (hasValidNonNegNum(existing(), 'totalSales') ? incoming().totalSales == existing().totalSales : incoming().totalSales == 0)
             && (('lifetimeProfit' in existing() && existing().lifetimeProfit is number) ? incoming().lifetimeProfit == existing().lifetimeProfit : incoming().lifetimeProfit == 0)
@@ -924,11 +941,11 @@ service cloud.firestore {
               || (('playerLevel' in incoming()) && incoming().playerLevel == existing().playerLevel))
             && incoming().diff(existing()).addedKeys().hasOnly([
               'uid', 'displayName', 'photoURL', 'avatarPreset', 'shopName',
-              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'schemaVersion', 'updatedAt'
             ])
             && incoming().diff(existing()).changedKeys().hasOnly([
               'uid', 'displayName', 'photoURL', 'avatarPreset', 'shopName',
-              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'schemaVersion', 'updatedAt'
             ])
           )
           // Action 2: Atomic sync with verified users/{uid} progression
@@ -941,10 +958,10 @@ service cloud.firestore {
             && (!('playerLevel' in incoming())
               || incoming().playerLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.playerLevel)
             && incoming().diff(existing()).addedKeys().hasOnly([
-              'uid', 'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+              'uid', 'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'schemaVersion', 'updatedAt'
             ])
             && incoming().diff(existing()).changedKeys().hasOnly([
-              'uid', 'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+              'uid', 'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'schemaVersion', 'updatedAt'
             ])
           )
         );
@@ -958,7 +975,7 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && incoming().hostUid == request.auth.uid
         && incoming().playerCount == 1
-        && incoming().capacity is int && incoming().capacity >= 2 && incoming().capacity <= 8
+        && incoming().capacity is int && incoming().capacity >= 2 && incoming().capacity <= 5
         && incoming().visibility in ['public', 'private']
         && incoming().name is string && incoming().name.size() >= 3 && incoming().name.size() <= 40
         && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
@@ -977,7 +994,8 @@ service cloud.firestore {
             && incoming().playerCount == room().playerCount - 1
             && (incoming().hostUid == room().hostUid || (room().hostUid == request.auth.uid && isMember(incoming().hostUid))))
         // host kicks a member: -1
-        || (room().hostUid == request.auth.uid && incoming().playerCount == room().playerCount - 1
+        || (room().hostUid == request.auth.uid && room().playerCount > 1
+            && incoming().playerCount >= 1 && incoming().playerCount == room().playerCount - 1
             && request.resource.data.diff(room()).affectedKeys().hasOnly(['playerCount']))
       );
       allow delete: if isAuthenticated() && (room().hostUid == request.auth.uid || (room().playerCount == 1 && isMember(request.auth.uid)));
