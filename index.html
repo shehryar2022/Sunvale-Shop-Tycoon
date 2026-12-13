@@ -490,20 +490,38 @@ import { deleteDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, run
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+function cleanFirebaseValue(val) {
+  return typeof val === "string" ? val.trim().replace(/^(['"])(.*)\1$/, "$2").trim() : "";
+}
+var SUNVALE_PROJECT_ID = "sunvale-shop-tycoon";
 var SUNVALE_DEFAULT_FIREBASE_CONFIG = {
   apiKey: "AIzaSyATPFktJFXZrr0eqfFtJyk3xMzVxSklTl8",
   authDomain: "sunvale-shop-tycoon.firebaseapp.com",
-  projectId: "sunvale-shop-tycoon",
+  projectId: SUNVALE_PROJECT_ID,
   storageBucket: "sunvale-shop-tycoon.firebasestorage.app",
   messagingSenderId: "1065229779022",
   appId: "1:1065229779022:web:9c1c63c372ea84ea37c31f",
   measurementId: "G-9LCC997PTQ"
 };
 var runtimeFirebaseConfig = typeof window !== "undefined" && window.__FIREBASE_CONFIG__ && typeof window.__FIREBASE_CONFIG__ === "object" ? window.__FIREBASE_CONFIG__ : null;
-var firebaseConfig = runtimeFirebaseConfig && runtimeFirebaseConfig.apiKey && runtimeFirebaseConfig.projectId ? runtimeFirebaseConfig : SUNVALE_DEFAULT_FIREBASE_CONFIG;
+var runtimeProjectId = cleanFirebaseValue(runtimeFirebaseConfig?.projectId);
+var allowRuntimeOverride = Boolean(runtimeFirebaseConfig && (!runtimeProjectId || runtimeProjectId === SUNVALE_PROJECT_ID));
+var runtimeApiKey = allowRuntimeOverride ? cleanFirebaseValue(runtimeFirebaseConfig?.apiKey) : "";
+var firebaseConfig = {
+  apiKey: runtimeApiKey.length >= 20 ? runtimeApiKey : SUNVALE_DEFAULT_FIREBASE_CONFIG.apiKey,
+  authDomain: allowRuntimeOverride && cleanFirebaseValue(runtimeFirebaseConfig?.authDomain) || SUNVALE_DEFAULT_FIREBASE_CONFIG.authDomain,
+  projectId: SUNVALE_PROJECT_ID,
+  storageBucket: allowRuntimeOverride && cleanFirebaseValue(runtimeFirebaseConfig?.storageBucket) || SUNVALE_DEFAULT_FIREBASE_CONFIG.storageBucket,
+  messagingSenderId: allowRuntimeOverride && cleanFirebaseValue(runtimeFirebaseConfig?.messagingSenderId) || SUNVALE_DEFAULT_FIREBASE_CONFIG.messagingSenderId,
+  appId: allowRuntimeOverride && cleanFirebaseValue(runtimeFirebaseConfig?.appId) || SUNVALE_DEFAULT_FIREBASE_CONFIG.appId,
+  measurementId: allowRuntimeOverride && cleanFirebaseValue(runtimeFirebaseConfig?.measurementId) || SUNVALE_DEFAULT_FIREBASE_CONFIG.measurementId
+};
 var app = firebaseConfig.apiKey ? (getApps().length ? getApp() : initializeApp(firebaseConfig)) : null;
 var db = app ? getFirestore(app) : null;
 var auth = app ? getAuth(app) : null;
+if (auth && typeof auth.useDeviceLanguage === "function") {
+  auth.useDeviceLanguage();
+}
 function handleFirestoreError(error, operationType, path) {
   const errInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -745,7 +763,22 @@ function evaluatePasswordStrength(password) {
 }
 function mapFirebaseAuthError(error, context = "login") {
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  const rawMsg = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (
+    code === "auth/invalid-api-key" ||
+    code.includes("api-key-not-valid") ||
+    rawMsg.includes("api-key-not-valid") ||
+    rawMsg.includes("API key not valid")
+  ) {
+    return "Firebase Web API key for sunvale-shop-tycoon was rejected (api-key-not-valid). Set a valid FIREBASE_API_KEY from Firebase Console -> Project Settings and verify Google Cloud Identity Toolkit API restrictions.";
+  }
   switch (code) {
+    case "auth/unauthorized-domain": {
+      const host = typeof window !== "undefined" && window.location?.hostname ? window.location.hostname : "this domain";
+      return `Domain "${host}" is not authorized in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+    }
+    case "auth/app-not-authorized":
+      return "This web app is not authorized to use Firebase Authentication for sunvale-shop-tycoon.";
     case "auth/email-already-in-use":
       return "An account already exists with this email address. Please sign in instead.";
     case "auth/invalid-email":
@@ -777,7 +810,7 @@ function mapFirebaseAuthError(error, context = "login") {
     case "auth/requires-recent-login":
       return "Please sign in again to complete this security action.";
     default:
-      return error instanceof Error && error.message ? error.message : "Authentication failed. Please try again.";
+      return rawMsg || "Authentication failed. Please try again.";
   }
 }
 async function applyAuthPersistence(rememberMe) {
@@ -869,7 +902,7 @@ async function loginWithEmail({ email, password, rememberMe = true }) {
 }
 async function sendPasswordReset(email) {
   if (!auth) {
-    throw new Error("Firebase is not configured.");
+    throw new Error("Firebase Auth is unavailable. Check your connection and reload.");
   }
   const emailErr = validateEmailFormat(email);
   if (emailErr) throw new Error(emailErr);
@@ -11660,8 +11693,10 @@ function AuthModal({
   theme,
   pendingVerificationEmail = "",
   reasonNotice = "",
+  externalError = "",
   sessionError = "",
   retryingSession = false,
+  onClearExternalError,
   onToggleTheme,
   onGoogleAuth,
   onEmailLogin,
@@ -11684,6 +11719,7 @@ function AuthModal({
   const [errorMsg, setErrorMsg] = useStateAuth("");
   const [successMsg, setSuccessMsg] = useStateAuth("");
   const [resendCooldown, setResendCooldown] = useStateAuth(0);
+  const activeError = errorMsg || externalError;
 
   useEffectAuth(() => {
     if (pendingVerificationEmail) {
@@ -11704,6 +11740,7 @@ function AuthModal({
     setMode(nextMode);
     setErrorMsg("");
     setSuccessMsg("");
+    onClearExternalError?.();
     setShowPassword(false);
     setShowConfirmPassword(false);
   };
@@ -11715,6 +11752,7 @@ function AuthModal({
     if (busyAction) return;
     setErrorMsg("");
     setSuccessMsg("");
+    onClearExternalError?.();
     if (!online) {
       setErrorMsg("An internet connection is required to sign in with Google.");
       return;
@@ -11734,6 +11772,7 @@ function AuthModal({
     if (busyAction) return;
     setErrorMsg("");
     setSuccessMsg("");
+    onClearExternalError?.();
     if (!online) {
       setErrorMsg("You appear to be offline. Connect to the internet to sign in.");
       return;
@@ -11762,6 +11801,7 @@ function AuthModal({
     if (busyAction) return;
     setErrorMsg("");
     setSuccessMsg("");
+    onClearExternalError?.();
     if (!online) {
       setErrorMsg("An internet connection is required to create your account.");
       return;
@@ -11809,6 +11849,7 @@ function AuthModal({
     if (busyAction) return;
     setErrorMsg("");
     setSuccessMsg("");
+    onClearExternalError?.();
     if (!online) {
       setErrorMsg("Connect to the internet to send a password reset email.");
       return;
@@ -11833,6 +11874,7 @@ function AuthModal({
     if (busyAction) return;
     setErrorMsg("");
     setSuccessMsg("");
+    onClearExternalError?.();
     setBusyAction("check_verify");
     try {
       const verified = await onCheckVerified();
@@ -11850,6 +11892,7 @@ function AuthModal({
     if (busyAction || resendCooldown > 0) return;
     setErrorMsg("");
     setSuccessMsg("");
+    onClearExternalError?.();
     setBusyAction("resend");
     try {
       await onResendVerification();
@@ -11968,13 +12011,13 @@ function AuthModal({
                 })
               ]
             }),
-            errorMsg && /* @__PURE__ */ jsxsAuth("div", {
+            activeError && /* @__PURE__ */ jsxsAuth("div", {
               role: "alert",
               "data-testid": "auth-error-banner",
               className: "flex items-start gap-2.5 rounded-2xl border border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-950/60 px-3.5 py-2.5 text-xs font-semibold text-rose-900 dark:text-rose-100",
               children: [
                 /* @__PURE__ */ jsxAuth(AuthAlertCircle, { className: "h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsxAuth("span", { className: "leading-snug", children: errorMsg })
+                /* @__PURE__ */ jsxAuth("span", { className: "leading-snug", children: activeError })
               ]
             }),
             successMsg && /* @__PURE__ */ jsxsAuth("div", {
@@ -16046,9 +16089,11 @@ function App() {
         online: isBrowserOnline,
         theme: settings.theme,
         pendingVerificationEmail: pendingVerificationUser?.email ?? "",
-        reasonNotice: authError ?? authReasonNotice,
+        reasonNotice: authReasonNotice,
+        externalError: authError ?? "",
         sessionError: sessionLoadError,
         retryingSession: authLoading,
+        onClearExternalError: () => setAuthError(null),
         onToggleTheme: handleToggleTheme,
         onGoogleAuth: handleGoogleAuthSubmit,
         onEmailLogin: handleEmailLoginSubmit,

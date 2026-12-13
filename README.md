@@ -32,15 +32,16 @@ npm run lint
 
 ## Firebase Console Setup Checklist (Spark Free Plan)
 
-1. In Firebase Authentication -> **Sign-in method**, enable **Google** and **Email/Password**.
-2. In Firebase Authentication -> **Settings -> Authorized domains**, add your local (`localhost`) and production Vercel domain(s) (e.g., `your-app.vercel.app`).
-3. Deploy `firestore.rules` and `firestore.indexes.json` via Firebase CLI (`firebase deploy --only firestore:rules,firestore:indexes`).
+1. In Firebase Console (`sunvale-shop-tycoon`) -> **Project Settings -> General -> Your apps**, verify the active Web App `apiKey` (and ensure **Identity Toolkit API** is enabled without blocking your hosting domains in Google Cloud -> Credentials).
+2. In Firebase Authentication -> **Sign-in method**, enable **Google** and **Email/Password**.
+3. In Firebase Authentication -> **Settings -> Authorized domains**, add `localhost`, your production Vercel domain(s) (e.g., `your-app.vercel.app`), and your preview hosts.
+4. Deploy `firestore.rules` and `firestore.indexes.json` via Firebase CLI (`firebase deploy --only firestore:rules,firestore:indexes`).
 
 ## Deploying to Vercel (Hobby Free Plan)
 
 1. Push the repository to GitHub or run `vercel deploy`.
 2. Framework Preset: **Other** (`vercel.json` routes `/api/*`, `/firebase-config.js`, PWA assets, and SPA fallback automatically).
-3. No private secrets or Firebase Admin keys are required because the Firebase Web App config is public frontend configuration. Optionally set `FIREBASE_*` environment variables if deploying a staging fork.
+3. If your Web API key was rotated or overridden, set `FIREBASE_API_KEY` (and keep `FIREBASE_PROJECT_ID=sunvale-shop-tycoon`) in Vercel Environment Variables and AI Studio Secrets; `/firebase-config.js` serves it cleanly at runtime without exposing any Admin SDK, Gemini, or private server credentials.
 
 ## Installing as an App (Android & Windows)
 
