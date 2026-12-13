@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
   "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": ".",
@@ -10,7 +9,7 @@
       "destination": "/api/firebase-config"
     },
     {
-      "source": "/((?!api(?:/|$)|firebase-config\\.js$|sw\\.js$|manifest\\.json$|icons/|.*\\.[a-zA-Z0-9]+$).*)",
+      "source": "/((?!api(?:/|$)|firebase-config\\.js$|sw\\.js$|manifest\\.json$|icons/|favicon\\.ico$|robots\\.txt$|.*\\.png$|.*\\.svg$|.*\\.ico$|.*\\.js$|.*\\.json$).*)",
       "destination": "/index.html"
     }
   ],

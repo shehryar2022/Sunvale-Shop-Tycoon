@@ -38,13 +38,18 @@ npm run build
 
 ## Deploying to Vercel (Hobby Free Plan)
 
-`vercel.json` is pre-configured for Vercel's root-level HTML + Serverless API architecture (`"framework": null`, `"outputDirectory": "."`, `"buildCommand": "npm run build"`, `"installCommand": "npm install"`).
+`vercel.json` is pre-configured for Vercel's root-level HTML + Serverless API architecture (`"outputDirectory": "."`, `"buildCommand": "npm run build"`, `"installCommand": "npm install"`, omitting `"framework"`).
 
-In the **Vercel Dashboard -> Project Settings**:
-- **Framework Preset**: **Other** (never set `"framework": "other"` in `vercel.json`; `null` is the valid schema value).
+In the **Vercel Dashboard -> Project Settings -> Build and Deployment**:
+- **Framework Preset**: **Other** (keep `"framework"` omitted from `vercel.json`; never write `"framework": "other"` or `"framework": null`)
 - **Build Command**: `npm run build`
 - **Output Directory**: `.`
 - **Install Command**: `npm install`
+
+In **Vercel Dashboard -> Project Settings -> Git**:
+- **Connected Git Repository**: `shehryar2022/Sunvale-Shop-Tycoon`
+- **Production Branch**: `main`
+- **Ignored Build Step**: **Automatic** (default)
 
 In **Vercel Dashboard -> Environment Variables**, add:
 - `FIREBASE_API_KEY`: Active Firebase Web API key for `sunvale-shop-tycoon` (required separately in Vercel; Google AI Studio Secrets are not synced to Vercel).

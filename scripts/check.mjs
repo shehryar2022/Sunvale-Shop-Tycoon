@@ -17,6 +17,7 @@ for (const file of jsFiles) {
 
 const jsonFiles = [
   "package.json",
+  "package-lock.json",
   "vercel.json",
   "manifest.json",
   "firestore.indexes.json",
@@ -29,16 +30,28 @@ for (const file of jsonFiles) {
   parsedJson[file] = JSON.parse(raw);
 }
 
+const pkg = parsedJson["package.json"];
+const lock = parsedJson["package-lock.json"];
+if (lock.name !== pkg.name || lock.version !== pkg.version) {
+  console.error("package-lock.json is out of sync with package.json name/version.");
+  process.exit(1);
+}
+
 const vercelCfg = parsedJson["vercel.json"];
-if (vercelCfg.framework !== null && vercelCfg.framework !== undefined) {
-  if (String(vercelCfg.framework).toLowerCase() === "other") {
-    console.error("Invalid vercel.json: framework must be null (not 'other') for Other preset.");
+if ("framework" in vercelCfg) {
+  if (vercelCfg.framework === null || String(vercelCfg.framework).toLowerCase() === "other") {
+    console.error("Invalid vercel.json: omit 'framework' instead of setting null or 'other'.");
     process.exit(1);
   }
 }
 if (vercelCfg.outputDirectory !== ".") {
   console.error("Invalid vercel.json: outputDirectory must be '.' for root-level index.html deployment.");
   process.exit(1);
+}
+if (Array.isArray(vercelCfg.rewrites)) {
+  for (const rule of vercelCfg.rewrites) {
+    new RegExp(rule.source);
+  }
 }
 
 const requiredAssets = [

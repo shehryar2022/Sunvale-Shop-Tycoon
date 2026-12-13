@@ -42,7 +42,9 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then((cache) =>
+        cache.addAll(SHELL_ASSETS.map((url) => new Request(url, { cache: "reload" })))
+      )
       .catch(() => undefined)
   );
 });

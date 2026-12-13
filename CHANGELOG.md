@@ -1,7 +1,11 @@
 # Changelog
 
+## GitHub-to-Vercel Deployment Trigger & Lockfile Sync
+- **`vercel.json` Parser Fix**: Removed `"framework": null` (omitting `"framework"` completely, matching working deployments) and simplified the SPA fallback rewrite regex to standard `path-to-regexp` syntax so Vercel's GitHub webhook ingests pushes without rejecting `vercel.json`.
+- **Dependency Lockfile & Build Verification (`package-lock.json`, `scripts/check.mjs`, `sw.js`)**: Added synchronized `package-lock.json`, validated `package-lock.json` parity and `vercel.json` rules in `scripts/check.mjs`, and forced `cache: "reload"` during `sw.js` install precaching.
+
 ## Vercel Deployment & Project Configuration Repair
-- **Vercel Schema & Build Output (`vercel.json`, `package.json`, `scripts/check.mjs`)**: Configured `"framework": null` (Vercel `Other` preset), `"outputDirectory": "."`, `"installCommand": "npm install"`, and `"buildCommand": "npm run build"` to fix `Invalid request: framework` and `No Output Directory named "public"` errors without creating a fake `public` folder. Added JSON schema, asset existence, and `vercel.json` invariant checks in `scripts/check.mjs`, plus `"engines": { "node": ">=20" }` in `package.json`.
+- **Vercel Schema & Build Output (`vercel.json`, `package.json`, `scripts/check.mjs`)**: Configured `"outputDirectory": "."`, `"installCommand": "npm install"`, and `"buildCommand": "npm run build"` to fix `Invalid request: framework` and `No Output Directory named "public"` errors without creating a fake `public` folder. Added JSON schema, asset existence, and `vercel.json` invariant checks in `scripts/check.mjs`, plus `"engines": { "node": ">=20" }` in `package.json`.
 - **Routing, API Parity & Caching (`vercel.json`, `api/health.js`, `server.js`, `sw.js`)**: Added missing Vercel serverless endpoint `/api/health.js`, guarded SPA fallback so `/api/*`, `/firebase-config.js`, PWA files, and unknown file extensions are never intercepted by `index.html`, added `no-store` headers on `/api/*`, `/firebase-config.js`, and `/index.html`, bumped `sw.js` cache to `sunvale-pwa-v2`, and added `.gitignore`.
 
 ## Firebase Secret & Authentication Audit Update
