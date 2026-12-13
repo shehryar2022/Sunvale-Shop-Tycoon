@@ -1083,8 +1083,17 @@ import { Fragment as MenuFragment, jsx, jsxs } from "react/jsx-runtime";
 
 var CHANGELOG_ITEMS = [
   {
-    version: "Sunvale Interface Redesign",
+    version: "Offline Guest & Cloud Reliability Update",
     date: "Latest",
+    highlights: [
+      "Full Offline Guest Mode with persistent IndexedDB local saves — play Single Player anytime without login or internet.",
+      "Safe Guest-to-Account Linking with read-only cloud checks, conflict resolution, and atomic Firestore verification.",
+      "Fixed cloud account schema permissions across Google and Email/Password accounts without requiring email verification."
+    ]
+  },
+  {
+    version: "Sunvale Interface Redesign",
+    date: "v2.5",
     highlights: [
       "Full-screen live 3D Sunvale City flyover behind a translucent Liquid Glass main menu.",
       "Dedicated Light & Dark themes across every menu, HUD, market, and management dashboard.",
@@ -1230,6 +1239,8 @@ function MainMenu({
   profile,
   shop,
   signedIn,
+  isGuest = false,
+  guestId = null,
   firebaseConfigured,
   online,
   saveStatus,
@@ -1244,6 +1255,7 @@ function MainMenu({
   onToggleTheme,
   onInstallApp,
   onSignIn,
+  onLinkGuestAccount,
   onRequireAuth,
   onSignOut,
   onSingle,
@@ -1267,19 +1279,23 @@ function MainMenu({
   const shopName = shop?.shopName ?? "Shopkeeper's Corner Mart";
   const shopLevel = shop?.shopLevel ?? 1;
   const displayName = profile?.displayName ?? "Shopkeeper";
+  const multiplayerLocked = isGuest || !online || !firebaseConfigured;
 
   useEffect(() => {
-    if (pendingMenuView && signedIn) {
+    if (pendingMenuView && signedIn && !isGuest) {
       setErr("");
       setFocusJoinCode(Boolean(pendingMenuView.focusCode));
       setView(pendingMenuView.view);
       onConsumePendingMenuView?.();
     }
-  }, [pendingMenuView, signedIn, onConsumePendingMenuView]);
+  }, [pendingMenuView, signedIn, isGuest, onConsumePendingMenuView]);
 
   const needAuth = (next, openCodeJoin = false) => {
     setErr("");
     setFocusJoinCode(openCodeJoin);
+    if (isGuest) {
+      return setErr("Multiplayer requires a signed-in account and internet connection. Use 'Link Guest Progress to Account' when ready.");
+    }
     if (!online) return setErr("Multiplayer requires an active internet connection.");
     if (!firebaseConfigured) {
       return setErr("Firebase Multiplayer is currently unavailable. Check your connection and reload.");
@@ -1312,7 +1328,7 @@ function MainMenu({
               /* @__PURE__ */ jsx("h2", { className: "font-display text-2xl font-extrabold", children: "Session Standing By" }),
               /* @__PURE__ */ jsx("p", {
                 className: "text-sm text-slate-600 dark:text-slate-300",
-                children: "Your Sunvale Shop Tycoon progress is safely preserved under your account."
+                children: isGuest ? "Your Guest Shop Tycoon progress is safely saved locally on this device." : "Your Sunvale Shop Tycoon progress is safely preserved under your account."
               })
             ]
           }),
@@ -1347,8 +1363,13 @@ function MainMenu({
                     children: "SUNVALE · SHOP TYCOON"
                   }),
                   /* @__PURE__ */ jsxs("p", {
+                    "data-testid": "menu-session-status",
                     className: "text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate",
-                    children: [
+                    children: isGuest ? [
+                      online ? "Guest Mode" : "Offline Guest",
+                      " · Saved Locally on Device",
+                      guestId ? ` (${guestId.slice(0, 12)})` : ""
+                    ] : [
                       online ? "Online" : "Offline",
                       " · ",
                       saveStatus === "offline" ? "Saved on Device" : "Cloud Sync Active"
@@ -1447,11 +1468,11 @@ function MainMenu({
                 type: "button",
                 "data-testid": "menu-signout-btn",
                 onClick: () => setConfirmSignOutOpen(true),
-                title: "Sign out",
+                title: isGuest ? "Switch Account or Sign In" : "Sign out",
                 className: "flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-slate-900/60 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80 transition-colors whitespace-nowrap shrink-0 cursor-pointer",
                 children: [
                   /* @__PURE__ */ jsx(MenuLogOut, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx("span", { className: "hidden sm:inline", children: "Sign Out" })
+                  /* @__PURE__ */ jsx("span", { className: "hidden sm:inline", children: isGuest ? "Sign In / Switch" : "Sign Out" })
                 ]
               })
             ]
@@ -1644,10 +1665,20 @@ function MainMenu({
                       /* @__PURE__ */ jsxs("div", {
                         className: "flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 px-1",
                         children: [
-                          signedIn && hasOfflineCache ? /* @__PURE__ */ jsx(HardDrive, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0", "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Cloud, { className: "h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0", "aria-hidden": "true" }),
+                          isGuest || signedIn && hasOfflineCache ? /* @__PURE__ */ jsx(HardDrive, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0", "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Cloud, { className: "h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0", "aria-hidden": "true" }),
                           /* @__PURE__ */ jsx("span", {
-                            children: pendingSyncCount > 0 ? `Offline cache ready · ${pendingSyncCount} change(s) queued to sync` : saveStatus === "offline" ? "Offline mode active · Saved locally on this device" : hasOfflineCache ? "Available offline · Cloud & device cache synced" : "Cloud save active · Ready to play"
+                            children: isGuest ? "Offline Guest Save · Stored locally on this device (works without internet)" : pendingSyncCount > 0 ? `Offline cache ready · ${pendingSyncCount} change(s) queued to sync` : saveStatus === "offline" ? "Offline mode active · Saved locally on this device" : hasOfflineCache ? "Available offline · Cloud & device cache synced" : "Cloud save active · Ready to play"
                           })
+                        ]
+                      }),
+                      isGuest && onLinkGuestAccount && /* @__PURE__ */ jsxs("button", {
+                        type: "button",
+                        "data-testid": "menu-link-guest-btn",
+                        onClick: onLinkGuestAccount,
+                        className: "flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-sky-400/50 bg-sky-500/12 px-3 py-2 text-xs font-bold text-sky-800 dark:text-sky-200 hover:bg-sky-500/20 transition-colors cursor-pointer",
+                        children: [
+                          /* @__PURE__ */ jsx(Cloud, { className: "h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0", "aria-hidden": "true" }),
+                          /* @__PURE__ */ jsx("span", { children: "Link Guest Progress to Account" })
                         ]
                       })
                     ]
@@ -1702,10 +1733,10 @@ function MainMenu({
                               /* @__PURE__ */ jsxs("span", {
                                 className: "flex items-center gap-2 text-slate-800 dark:text-slate-100",
                                 children: [
-                                  online ? /* @__PURE__ */ jsx(WifiMenu, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400", "aria-hidden": "true" }) : /* @__PURE__ */ jsx(WifiOffMenu, { className: "h-4 w-4 text-amber-600 dark:text-amber-400", "aria-hidden": "true" }),
+                                  online && !isGuest ? /* @__PURE__ */ jsx(WifiMenu, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400", "aria-hidden": "true" }) : /* @__PURE__ */ jsx(WifiOffMenu, { className: "h-4 w-4 text-amber-600 dark:text-amber-400", "aria-hidden": "true" }),
                                   /* @__PURE__ */ jsx("span", {
                                     "data-testid": "multiplayer-online-status",
-                                    children: !online ? "Offline · Active Internet Required" : !firebaseConfigured ? "Online · Service Unavailable" : `Online · Connected as ${displayName}`
+                                    children: isGuest ? "Guest Mode · Account & Internet Required" : !online ? "Offline · Active Internet Required" : !firebaseConfigured ? "Online · Service Unavailable" : `Online · Connected as ${displayName}`
                                   })
                                 ]
                               }),
@@ -1717,7 +1748,7 @@ function MainMenu({
                           }),
                           /* @__PURE__ */ jsx("p", {
                             className: "text-xs leading-relaxed text-slate-600 dark:text-slate-300",
-                            children: "Host public lobbies or password-protected private sessions. Everyone explores the same Sunvale City while your shop inventory, prices, and cash remain private."
+                            children: isGuest ? "Multiplayer room creation and joining are disabled in Guest Mode. Link your Guest progress to a Google or Email account online to play in shared lobbies." : !online ? "Multiplayer room creation and joining are unavailable while offline. Reconnect to the internet to join shared rooms." : "Host public lobbies or password-protected private sessions. Everyone explores the same Sunvale City while your shop inventory, prices, and cash remain private."
                           })
                         ]
                       })
@@ -1732,8 +1763,9 @@ function MainMenu({
                           /* @__PURE__ */ jsxs("button", {
                             type: "button",
                             "data-testid": "create-room-btn",
+                            disabled: multiplayerLocked,
                             onClick: () => needAuth("create", false),
-                            className: "clay-btn flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-3 text-xs sm:text-sm font-extrabold text-white hover:bg-sky-500 whitespace-nowrap cursor-pointer",
+                            className: "clay-btn flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-3 text-xs sm:text-sm font-extrabold text-white hover:bg-sky-500 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer",
                             children: [
                               /* @__PURE__ */ jsx(MenuPlus, { className: "h-4 w-4 shrink-0", "aria-hidden": "true" }),
                               /* @__PURE__ */ jsx("span", { children: "Create Room" })
@@ -1742,8 +1774,9 @@ function MainMenu({
                           /* @__PURE__ */ jsxs("button", {
                             type: "button",
                             "data-testid": "browse-rooms-btn",
+                            disabled: multiplayerLocked,
                             onClick: () => needAuth("lobby", false),
-                            className: "flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-slate-300/90 dark:border-white/15 bg-white/80 dark:bg-slate-800/80 px-4 py-3 text-xs sm:text-sm font-bold text-slate-900 dark:text-white hover:bg-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer",
+                            className: "flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-slate-300/90 dark:border-white/15 bg-white/80 dark:bg-slate-800/80 px-4 py-3 text-xs sm:text-sm font-bold text-slate-900 dark:text-white hover:bg-white dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer",
                             children: [
                               /* @__PURE__ */ jsx(MenuSearch, { className: "h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400", "aria-hidden": "true" }),
                               /* @__PURE__ */ jsx("span", { children: "Browse Rooms" })
@@ -1754,8 +1787,9 @@ function MainMenu({
                       /* @__PURE__ */ jsxs("button", {
                         type: "button",
                         "data-testid": "join-friends-btn",
+                        disabled: multiplayerLocked,
                         onClick: () => needAuth("lobby", true),
-                        className: "flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-slate-300/70 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-900/10 dark:hover:bg-white/10 transition-colors whitespace-nowrap cursor-pointer",
+                        className: "flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-slate-300/70 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-900/10 dark:hover:bg-white/10 disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer",
                         children: [
                           /* @__PURE__ */ jsx(DoorOpen, { className: "h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400", "aria-hidden": "true" }),
                           /* @__PURE__ */ jsx("span", { children: "Join Friends / Enter Room Code" })
@@ -1874,8 +1908,8 @@ function MainMenu({
                 }),
                 /* @__PURE__ */ jsxs("div", {
                   children: [
-                    /* @__PURE__ */ jsx("h3", { id: "confirm-signout-title", className: "font-display text-base font-bold", children: "Sign out of Sunvale?" }),
-                    /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Your cloud progress remains safely saved under your account." })
+                    /* @__PURE__ */ jsx("h3", { id: "confirm-signout-title", className: "font-display text-base font-bold", children: isGuest ? "Return to Sign-In Screen?" : "Sign out of Sunvale?" }),
+                    /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: isGuest ? "Your local Guest Shop progress stays saved on this device." : "Your cloud progress remains safely saved under your account." })
                   ]
                 })
               ]
@@ -1887,7 +1921,7 @@ function MainMenu({
                   type: "button",
                   onClick: () => setConfirmSignOutOpen(false),
                   className: "min-h-[44px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-white/75 dark:bg-slate-800/75 px-4 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer",
-                  children: "Stay Signed In"
+                  children: isGuest ? "Stay in Guest" : "Stay Signed In"
                 }),
                 /* @__PURE__ */ jsx("button", {
                   type: "button",
@@ -1897,7 +1931,7 @@ function MainMenu({
                     onSignOut?.();
                   },
                   className: "clay-btn min-h-[44px] flex-1 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500 cursor-pointer",
-                  children: "Sign Out"
+                  children: isGuest ? "Go to Sign In" : "Sign Out"
                 })
               ]
             })
@@ -4202,7 +4236,7 @@ function resolveReturningShop(existing, uid, ownerDisplayName) {
     ownerUid: uid,
     shopName: sanitizeShopName(existing.shopName, ownerDisplayName),
     shopLevel,
-    layoutVersion: typeof existing.layoutVersion === "number" && Number.isFinite(existing.layoutVersion) && existing.layoutVersion >= 1 ? existing.layoutVersion : 2,
+    layoutVersion: typeof existing.layoutVersion === "number" && Number.isFinite(existing.layoutVersion) && existing.layoutVersion >= 1 ? Math.floor(existing.layoutVersion) : 2,
     customization: sanitizeCustomization(existing.customization),
     storage: sanitizeProductMap(existing.storage, 999),
     prices: sanitizePriceMap(existing.prices),
@@ -4653,11 +4687,42 @@ var DB_VERSION = 2;
 var STORE_ACCOUNTS = "accounts";
 var STORE_QUEUE = "tx_queue";
 var STORE_METADATA = "world_metadata";
+var GUEST_META_ID = "sunvale_guest_session_v1";
+var GUEST_SNAPSHOT_LS_KEY = "sunvale_guest_snapshot_v1";
+var GUEST_META_LS_KEY = "sunvale_guest_meta_v1";
+var GUEST_BACKUP_LS_PREFIX = "sunvale_guest_backup_";
+var GUEST_SAVE_SCHEMA_VERSION = 4;
 var memoryAccounts = /* @__PURE__ */ new Map();
 var memoryQueue = /* @__PURE__ */ new Map();
 var memoryMetadata = /* @__PURE__ */ new Map();
 function hasIndexedDb() {
   return typeof indexedDB !== "undefined";
+}
+function isGuestUid(uid) {
+  return typeof uid === "string" && uid.startsWith("guest_");
+}
+function generateGuestId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `guest_${crypto.randomUUID().replace(/-/g, "")}`;
+  }
+  return `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+function readLocalStorageJson(key) {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+function writeLocalStorageJson(key, value) {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+  }
 }
 function openOfflineDb() {
   return new Promise((resolve, reject) => {
@@ -4698,6 +4763,20 @@ async function saveWorldMetadataSnapshot(snapshot) {
     db2.close();
   }
 }
+async function loadWorldMetadataById(id) {
+  if (!id) return null;
+  if (!hasIndexedDb()) {
+    return memoryMetadata.get(id) ?? null;
+  }
+  const db2 = await openOfflineDb();
+  try {
+    const tx = db2.transaction(STORE_METADATA, "readonly");
+    const row = await txDone(tx.objectStore(STORE_METADATA).get(id));
+    return row ?? null;
+  } finally {
+    db2.close();
+  }
+}
 function resolveCachedMarketStock(cached) {
   if (!cached || !cached.marketStock || typeof cached.marketStock !== "object") {
     return createInitialMarketStock();
@@ -4714,61 +4793,305 @@ function resolveCachedMarketStock(cached) {
   }
   return clean;
 }
+function sanitizeLoadedAccountSnapshot(raw, expectedUid) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!raw.profile || typeof raw.profile !== "object" || !raw.shop || typeof raw.shop !== "object") return null;
+  const uid = expectedUid || (typeof raw.uid === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(raw.uid) ? raw.uid : typeof raw.profile.uid === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(raw.profile.uid) ? raw.profile.uid : "");
+  if (!uid) return null;
+  const cleanProfile = resolveReturningProfile(raw.profile, uid);
+  const cleanShop = resolveReturningShop(raw.shop, uid, cleanProfile.displayName);
+  const cleanStock = resolveCachedMarketStock(raw);
+  const cleanSettings = raw.settings ? sanitizeGameSettings(raw.settings) : void 0;
+  return {
+    uid,
+    isGuest: Boolean(raw.isGuest || isGuestUid(uid)),
+    guestId: isGuestUid(uid) ? uid : typeof raw.guestId === "string" ? raw.guestId : void 0,
+    saveSchemaVersion: typeof raw.saveSchemaVersion === "number" && Number.isFinite(raw.saveSchemaVersion) ? Math.floor(raw.saveSchemaVersion) : GUEST_SAVE_SCHEMA_VERSION,
+    profile: cleanProfile,
+    shop: cleanShop,
+    marketStock: cleanStock,
+    marketStockDayKey: typeof raw.marketStockDayKey === "string" ? raw.marketStockDayKey : getTodayDayKey(),
+    settings: cleanSettings,
+    syncedWithCloud: isGuestUid(uid) ? false : Boolean(raw.syncedWithCloud),
+    updatedAtMs: typeof raw.updatedAtMs === "number" && Number.isFinite(raw.updatedAtMs) ? raw.updatedAtMs : Date.now()
+  };
+}
 async function saveLocalAccountSnapshot(params) {
+  const isGuest = isGuestUid(params.profile.uid);
   const snapshot = {
     uid: params.profile.uid,
+    isGuest,
+    guestId: isGuest ? params.profile.uid : void 0,
+    saveSchemaVersion: GUEST_SAVE_SCHEMA_VERSION,
     profile: params.profile,
     shop: params.shop,
     marketStock: params.marketStock ?? createInitialMarketStock(),
     marketStockDayKey: params.marketStockDayKey ?? getTodayDayKey(),
-    syncedWithCloud: params.syncedWithCloud,
+    settings: params.settings,
+    syncedWithCloud: isGuest ? false : params.syncedWithCloud,
     updatedAtMs: Date.now()
   };
+  if (isGuest) {
+    writeLocalStorageJson(GUEST_SNAPSHOT_LS_KEY, snapshot);
+  }
   if (!hasIndexedDb()) {
     memoryAccounts.set(snapshot.uid, snapshot);
     return snapshot;
   }
-  const db2 = await openOfflineDb();
   try {
-    const tx = db2.transaction(STORE_ACCOUNTS, "readwrite");
-    await txDone(tx.objectStore(STORE_ACCOUNTS).put(snapshot));
+    const db2 = await openOfflineDb();
+    try {
+      const tx = db2.transaction(STORE_ACCOUNTS, "readwrite");
+      await txDone(tx.objectStore(STORE_ACCOUNTS).put(snapshot));
+      return snapshot;
+    } finally {
+      db2.close();
+    }
+  } catch {
+    memoryAccounts.set(snapshot.uid, snapshot);
     return snapshot;
-  } finally {
-    db2.close();
   }
 }
 async function loadCachedAccountByUid(uid) {
   if (!uid) return null;
   if (!hasIndexedDb()) {
-    return memoryAccounts.get(uid) ?? null;
+    const mem = memoryAccounts.get(uid) ?? null;
+    if (mem) return sanitizeLoadedAccountSnapshot(mem, uid);
+    if (isGuestUid(uid)) {
+      const ls = readLocalStorageJson(GUEST_SNAPSHOT_LS_KEY);
+      if (ls && ls.uid === uid) return sanitizeLoadedAccountSnapshot(ls, uid);
+    }
+    return null;
   }
-  const db2 = await openOfflineDb();
   try {
-    const tx = db2.transaction(STORE_ACCOUNTS, "readonly");
-    const row = await txDone(tx.objectStore(STORE_ACCOUNTS).get(uid));
-    return row ?? null;
-  } finally {
-    db2.close();
-  }
-}
-async function loadLastCachedAccount() {
-  let rows;
-  if (!hasIndexedDb()) {
-    rows = [...memoryAccounts.values()];
-  } else {
     const db2 = await openOfflineDb();
     try {
       const tx = db2.transaction(STORE_ACCOUNTS, "readonly");
-      rows = await txDone(tx.objectStore(STORE_ACCOUNTS).getAll());
+      const row = await txDone(tx.objectStore(STORE_ACCOUNTS).get(uid));
+      if (row) return sanitizeLoadedAccountSnapshot(row, uid);
     } finally {
       db2.close();
     }
+  } catch {
+  }
+  if (isGuestUid(uid)) {
+    const ls = readLocalStorageJson(GUEST_SNAPSHOT_LS_KEY);
+    if (ls && ls.uid === uid) return sanitizeLoadedAccountSnapshot(ls, uid);
+  }
+  return null;
+}
+async function loadLastCachedAccount() {
+  let rows = [];
+  if (!hasIndexedDb()) {
+    rows = [...memoryAccounts.values()];
+  } else {
+    try {
+      const db2 = await openOfflineDb();
+      try {
+        const tx = db2.transaction(STORE_ACCOUNTS, "readonly");
+        rows = await txDone(tx.objectStore(STORE_ACCOUNTS).getAll());
+      } finally {
+        db2.close();
+      }
+    } catch {
+      rows = [...memoryAccounts.values()];
+    }
   }
   if (!rows || rows.length === 0) return null;
-  rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-  return rows[0] ?? null;
+  const nonGuest = rows.filter((r) => !isGuestUid(r.uid));
+  const pool = nonGuest.length > 0 ? nonGuest : rows;
+  pool.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+  return sanitizeLoadedAccountSnapshot(pool[0]) ?? null;
+}
+async function loadGuestSessionMeta() {
+  let meta = null;
+  try {
+    meta = await loadWorldMetadataById(GUEST_META_ID);
+  } catch {
+    meta = null;
+  }
+  if (!meta) {
+    meta = readLocalStorageJson(GUEST_META_LS_KEY);
+  }
+  if (!meta || typeof meta !== "object" || !isGuestUid(meta.guestId)) {
+    return null;
+  }
+  return meta;
+}
+async function saveGuestSessionMeta(meta) {
+  const clean = {
+    id: GUEST_META_ID,
+    guestId: meta.guestId,
+    createdAtMs: typeof meta.createdAtMs === "number" ? meta.createdAtMs : Date.now(),
+    lastPlayedAtMs: Date.now(),
+    activeGuestSession: Boolean(meta.activeGuestSession),
+    linkedToUid: typeof meta.linkedToUid === "string" ? meta.linkedToUid : null,
+    linkedTransferKey: typeof meta.linkedTransferKey === "string" ? meta.linkedTransferKey : null,
+    linkedAtMs: typeof meta.linkedAtMs === "number" ? meta.linkedAtMs : null
+  };
+  writeLocalStorageJson(GUEST_META_LS_KEY, clean);
+  try {
+    await saveWorldMetadataSnapshot(clean);
+  } catch {
+  }
+  return clean;
+}
+async function setGuestSessionActiveFlag(active) {
+  const existing = await loadGuestSessionMeta();
+  if (!existing) return null;
+  return saveGuestSessionMeta({ ...existing, activeGuestSession: Boolean(active) });
+}
+async function loadOrInitializeGuestSave(options = {}) {
+  let meta = await loadGuestSessionMeta();
+  const mustResetBecauseLinked = Boolean(meta?.linkedToUid && options.allowFreshIfLinked);
+  if (!meta || mustResetBecauseLinked) {
+    const newGuestId = generateGuestId();
+    const initial = buildInitialPlayerBundle({
+      uid: newGuestId,
+      googleDisplayName: "Guest Shopkeeper",
+      googlePhotoUrl: ""
+    });
+    const shopData = {
+      ...initial.shopData,
+      shopName: "Guest's Corner Mart"
+    };
+    meta = await saveGuestSessionMeta({
+      guestId: newGuestId,
+      createdAtMs: Date.now(),
+      activeGuestSession: true,
+      linkedToUid: null,
+      linkedTransferKey: null,
+      linkedAtMs: null
+    });
+    const snap = await saveLocalAccountSnapshot({
+      profile: initial.userProfile,
+      shop: shopData,
+      marketStock: createInitialMarketStock(),
+      marketStockDayKey: getTodayDayKey(),
+      settings: loadGameSettings(),
+      syncedWithCloud: false
+    });
+    return { meta, snapshot: snap, isNewGuest: true };
+  }
+  let existingSnap = await loadCachedAccountByUid(meta.guestId);
+  if (!existingSnap) {
+    const lsSnap = readLocalStorageJson(GUEST_SNAPSHOT_LS_KEY);
+    if (lsSnap) {
+      existingSnap = sanitizeLoadedAccountSnapshot(lsSnap, meta.guestId);
+    }
+  }
+  if (!existingSnap) {
+    const initial = buildInitialPlayerBundle({
+      uid: meta.guestId,
+      googleDisplayName: "Guest Shopkeeper",
+      googlePhotoUrl: ""
+    });
+    existingSnap = await saveLocalAccountSnapshot({
+      profile: initial.userProfile,
+      shop: { ...initial.shopData, shopName: "Guest's Corner Mart" },
+      marketStock: createInitialMarketStock(),
+      marketStockDayKey: getTodayDayKey(),
+      settings: loadGameSettings(),
+      syncedWithCloud: false
+    });
+  }
+  const updatedMeta = await saveGuestSessionMeta({ ...meta, activeGuestSession: options.activate !== false ? true : meta.activeGuestSession });
+  return { meta: updatedMeta, snapshot: existingSnap, isNewGuest: false };
+}
+async function saveLocalGuestSnapshot(params) {
+  const existingMeta = await loadGuestSessionMeta();
+  const guestId = params.guestId && isGuestUid(params.guestId) ? params.guestId : existingMeta?.guestId || params.profile.uid;
+  const cleanProfile = resolveReturningProfile(params.profile, guestId);
+  const cleanShop = resolveReturningShop(params.shop, guestId, cleanProfile.displayName);
+  const snap = await saveLocalAccountSnapshot({
+    profile: cleanProfile,
+    shop: cleanShop,
+    marketStock: params.marketStock,
+    marketStockDayKey: params.marketStockDayKey,
+    settings: params.settings,
+    syncedWithCloud: false
+  });
+  await saveGuestSessionMeta({
+    guestId,
+    createdAtMs: existingMeta?.createdAtMs ?? Date.now(),
+    activeGuestSession: params.activeGuestSession ?? true,
+    linkedToUid: existingMeta?.linkedToUid ?? null,
+    linkedTransferKey: existingMeta?.linkedTransferKey ?? null,
+    linkedAtMs: existingMeta?.linkedAtMs ?? null
+  });
+  return snap;
+}
+async function peekExistingGuestSummary() {
+  const meta = await loadGuestSessionMeta();
+  if (!meta || meta.linkedToUid) return null;
+  const snap = await loadCachedAccountByUid(meta.guestId);
+  if (!snap) return null;
+  return {
+    exists: true,
+    guestId: meta.guestId,
+    displayName: snap.profile.displayName,
+    playerLevel: snap.profile.playerLevel,
+    cash: snap.profile.cash,
+    shopLevel: snap.shop.shopLevel,
+    updatedAtMs: snap.updatedAtMs
+  };
+}
+async function saveGuestLinkBackup(params) {
+  const backupId = `guest_backup_${params.guestId}`;
+  const backupRecord = {
+    id: backupId,
+    guestId: params.guestId,
+    targetUid: params.targetUid,
+    idempotencyKey: params.idempotencyKey,
+    snapshot: params.snapshot,
+    verified: false,
+    createdAtMs: Date.now()
+  };
+  writeLocalStorageJson(`${GUEST_BACKUP_LS_PREFIX}${params.guestId}`, backupRecord);
+  try {
+    await saveWorldMetadataSnapshot(backupRecord);
+  } catch {
+  }
+  return backupRecord;
+}
+async function markGuestLinkVerified(params) {
+  const existingMeta = await loadGuestSessionMeta();
+  if (existingMeta && existingMeta.guestId === params.guestId) {
+    await saveGuestSessionMeta({
+      ...existingMeta,
+      activeGuestSession: false,
+      linkedToUid: params.targetUid,
+      linkedTransferKey: params.idempotencyKey,
+      linkedAtMs: Date.now()
+    });
+  }
+  const backupKey = `${GUEST_BACKUP_LS_PREFIX}${params.guestId}`;
+  const existingBackup = readLocalStorageJson(backupKey);
+  if (existingBackup && typeof existingBackup === "object") {
+    writeLocalStorageJson(backupKey, {
+      ...existingBackup,
+      targetUid: params.targetUid,
+      idempotencyKey: params.idempotencyKey,
+      verified: true,
+      verifiedAtMs: Date.now()
+    });
+  }
+  try {
+    const idbBackup = await loadWorldMetadataById(`guest_backup_${params.guestId}`);
+    if (idbBackup) {
+      await saveWorldMetadataSnapshot({
+        ...idbBackup,
+        targetUid: params.targetUid,
+        idempotencyKey: params.idempotencyKey,
+        verified: true,
+        verifiedAtMs: Date.now()
+      });
+    }
+  } catch {
+  }
 }
 async function enqueueOfflineTransaction(op) {
+  if (!op || isGuestUid(op.uid)) return false;
   if (!hasIndexedDb()) {
     if (memoryQueue.has(op.txId)) return false;
     memoryQueue.set(op.txId, op);
@@ -4787,6 +5110,7 @@ async function enqueueOfflineTransaction(op) {
   }
 }
 async function getPendingOfflineQueue(uid) {
+  if (!uid || isGuestUid(uid)) return [];
   let rows;
   if (!hasIndexedDb()) {
     rows = [...memoryQueue.values()].filter((r) => r.uid === uid);
@@ -4822,6 +5146,7 @@ import {
   deleteField as deleteField2,
   doc as doc3,
   getDoc as getDoc3,
+  getDocFromServer as getDocFromServer3,
   runTransaction as runTransaction2,
   serverTimestamp as serverTimestamp2,
   setDoc as setDoc3
@@ -4957,7 +5282,7 @@ function isRawUserProfileRuleReady(raw, expectedUid) {
     if (!(k in raw)) return false;
   }
   const cap = raw.bagCapacity;
-  return (expectedUid === void 0 || raw.uid === expectedUid) && typeof raw.uid === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(raw.uid) && isFirestoreTimestamp(raw.createdAt) && isFirestoreTimestamp(raw.lastSeenAt) && typeof raw.schemaVersion === "number" && Number.isFinite(raw.schemaVersion) && raw.schemaVersion >= SCHEMA_VERSION && typeof raw.displayName === "string" && raw.displayName.length >= 1 && raw.displayName.length <= 40 && typeof raw.photoURL === "string" && raw.photoURL.length <= 500 && typeof raw.avatarPreset === "string" && /^[a-zA-Z0-9_-]{1,32}$/.test(raw.avatarPreset) && typeof raw.cash === "number" && Number.isFinite(raw.cash) && raw.cash >= 0 && typeof raw.playerLevel === "number" && Number.isFinite(raw.playerLevel) && raw.playerLevel >= 1 && raw.playerLevel <= 50 && typeof raw.xp === "number" && Number.isFinite(raw.xp) && raw.xp >= 0 && raw.xp <= 15e4 && typeof raw.totalSales === "number" && Number.isFinite(raw.totalSales) && raw.totalSales >= 0 && typeof raw.lifetimeProfit === "number" && Number.isFinite(raw.lifetimeProfit) && typeof raw.operatingExpensesPaid === "number" && Number.isFinite(raw.operatingExpensesPaid) && raw.operatingExpensesPaid >= 0 && typeof raw.customerSatisfaction === "number" && Number.isFinite(raw.customerSatisfaction) && raw.customerSatisfaction >= 15 && raw.customerSatisfaction <= 100 && typeof raw.customersServed === "number" && Number.isFinite(raw.customersServed) && raw.customersServed >= 0 && typeof raw.returningCustomersServed === "number" && Number.isFinite(raw.returningCustomersServed) && raw.returningCustomersServed >= 0 && typeof raw.complaintsCount === "number" && Number.isFinite(raw.complaintsCount) && raw.complaintsCount >= 0 && typeof raw.productsSold === "number" && Number.isFinite(raw.productsSold) && raw.productsSold >= 0 && typeof raw.shopLevel === "number" && Number.isFinite(raw.shopLevel) && raw.shopLevel >= 1 && raw.shopLevel <= 5 && typeof raw.unlockedProducts === "number" && Number.isFinite(raw.unlockedProducts) && raw.unlockedProducts >= 0 && raw.unlockedProducts <= 50 && Array.isArray(raw.claimedMilestones) && raw.claimedMilestones.length <= 35 && (raw.claimedMilestones.length === 0 || typeof raw.claimedMilestones[0] === "string" && raw.claimedMilestones[0].length <= 40) && isValidClientSkuMap(raw.bag, 200) && typeof cap === "number" && Number.isInteger(cap) && cap >= 40 && cap <= 200 && sumProductMap(raw.bag) <= cap && typeof raw.lastTxId === "string" && raw.lastTxId.length <= 128 && typeof raw.businessValue === "number" && Number.isFinite(raw.businessValue) && raw.businessValue >= 0 && isValidClientSkuMap(raw.productPerformance) && isValidClientDailySummary(raw.dailySummary) && isValidClientRecentFeedbackList(raw.recentFeedback);
+  return (expectedUid === void 0 || raw.uid === expectedUid) && typeof raw.uid === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(raw.uid) && isFirestoreTimestamp(raw.createdAt) && isFirestoreTimestamp(raw.lastSeenAt) && typeof raw.schemaVersion === "number" && Number.isInteger(raw.schemaVersion) && raw.schemaVersion >= SCHEMA_VERSION && typeof raw.displayName === "string" && raw.displayName.length >= 1 && raw.displayName.length <= 40 && typeof raw.photoURL === "string" && raw.photoURL.length <= 500 && typeof raw.avatarPreset === "string" && /^[a-zA-Z0-9_-]{1,32}$/.test(raw.avatarPreset) && typeof raw.cash === "number" && Number.isFinite(raw.cash) && raw.cash >= 0 && typeof raw.playerLevel === "number" && Number.isInteger(raw.playerLevel) && raw.playerLevel >= 1 && raw.playerLevel <= 50 && typeof raw.xp === "number" && Number.isFinite(raw.xp) && raw.xp >= 0 && raw.xp <= 15e4 && typeof raw.totalSales === "number" && Number.isFinite(raw.totalSales) && raw.totalSales >= 0 && typeof raw.lifetimeProfit === "number" && Number.isFinite(raw.lifetimeProfit) && typeof raw.operatingExpensesPaid === "number" && Number.isFinite(raw.operatingExpensesPaid) && raw.operatingExpensesPaid >= 0 && typeof raw.customerSatisfaction === "number" && Number.isFinite(raw.customerSatisfaction) && raw.customerSatisfaction >= 15 && raw.customerSatisfaction <= 100 && typeof raw.customersServed === "number" && Number.isInteger(raw.customersServed) && raw.customersServed >= 0 && typeof raw.returningCustomersServed === "number" && Number.isInteger(raw.returningCustomersServed) && raw.returningCustomersServed >= 0 && typeof raw.complaintsCount === "number" && Number.isInteger(raw.complaintsCount) && raw.complaintsCount >= 0 && typeof raw.productsSold === "number" && Number.isInteger(raw.productsSold) && raw.productsSold >= 0 && typeof raw.shopLevel === "number" && Number.isInteger(raw.shopLevel) && raw.shopLevel >= 1 && raw.shopLevel <= 5 && typeof raw.unlockedProducts === "number" && Number.isInteger(raw.unlockedProducts) && raw.unlockedProducts >= 0 && raw.unlockedProducts <= 50 && Array.isArray(raw.claimedMilestones) && raw.claimedMilestones.length <= 35 && (raw.claimedMilestones.length === 0 || typeof raw.claimedMilestones[0] === "string" && raw.claimedMilestones[0].length <= 40) && isValidClientSkuMap(raw.bag, 200) && typeof cap === "number" && Number.isInteger(cap) && cap >= 40 && cap <= 200 && sumProductMap(raw.bag) <= cap && typeof raw.lastTxId === "string" && raw.lastTxId.length <= 128 && typeof raw.businessValue === "number" && Number.isFinite(raw.businessValue) && raw.businessValue >= 0 && isValidClientSkuMap(raw.productPerformance) && isValidClientDailySummary(raw.dailySummary) && isValidClientRecentFeedbackList(raw.recentFeedback);
 }
 function buildAction1UserRepairFields(rawUser, resolvedProfile, uid) {
   const out = {};
@@ -4976,8 +5301,8 @@ function buildAction1UserRepairFields(rawUser, resolvedProfile, uid) {
   if (typeof rawUser.lifetimeProfit !== "number" || !Number.isFinite(rawUser.lifetimeProfit)) {
     out.lifetimeProfit = 0;
   }
-  if (typeof rawUser.shopLevel !== "number" || !Number.isFinite(rawUser.shopLevel) || rawUser.shopLevel < 1 || rawUser.shopLevel > 5) {
-    out.shopLevel = 1;
+  if (typeof rawUser.shopLevel !== "number" || !Number.isInteger(rawUser.shopLevel) || rawUser.shopLevel < 1 || rawUser.shopLevel > 5) {
+    out.shopLevel = resolvedProfile.shopLevel;
   }
   if (typeof rawUser.businessValue !== "number" || !Number.isFinite(rawUser.businessValue) || rawUser.businessValue < 0) {
     out.businessValue = STARTING_CASH;
@@ -4991,23 +5316,23 @@ function buildAction1UserRepairFields(rawUser, resolvedProfile, uid) {
   if (typeof rawUser.avatarPreset !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(rawUser.avatarPreset)) {
     out.avatarPreset = resolvedProfile.avatarPreset;
   }
-  if (typeof rawUser.playerLevel !== "number" || !Number.isFinite(rawUser.playerLevel) || rawUser.playerLevel < 1 || rawUser.playerLevel > 50) {
-    out.playerLevel = typeof rawUser.playerLevel === "number" && Number.isFinite(rawUser.playerLevel) && rawUser.playerLevel >= 1 ? Math.min(50, Math.floor(rawUser.playerLevel)) : 1;
+  if (typeof rawUser.playerLevel !== "number" || !Number.isInteger(rawUser.playerLevel) || rawUser.playerLevel < 1 || rawUser.playerLevel > 50) {
+    out.playerLevel = resolvedProfile.playerLevel;
   }
   if (typeof rawUser.xp !== "number" || !Number.isFinite(rawUser.xp) || rawUser.xp < 0 || rawUser.xp > 15e4) {
     out.xp = resolvedProfile.xp;
   }
-  if (typeof rawUser.customersServed !== "number" || !Number.isFinite(rawUser.customersServed) || rawUser.customersServed < 0) {
-    out.customersServed = 0;
+  if (typeof rawUser.customersServed !== "number" || !Number.isInteger(rawUser.customersServed) || rawUser.customersServed < 0) {
+    out.customersServed = resolvedProfile.customersServed;
   }
-  if (typeof rawUser.returningCustomersServed !== "number" || !Number.isFinite(rawUser.returningCustomersServed) || rawUser.returningCustomersServed < 0) {
+  if (typeof rawUser.returningCustomersServed !== "number" || !Number.isInteger(rawUser.returningCustomersServed) || rawUser.returningCustomersServed < 0) {
     out.returningCustomersServed = resolvedProfile.returningCustomersServed;
   }
-  if (typeof rawUser.complaintsCount !== "number" || !Number.isFinite(rawUser.complaintsCount) || rawUser.complaintsCount < 0) {
+  if (typeof rawUser.complaintsCount !== "number" || !Number.isInteger(rawUser.complaintsCount) || rawUser.complaintsCount < 0) {
     out.complaintsCount = resolvedProfile.complaintsCount;
   }
-  if (typeof rawUser.productsSold !== "number" || !Number.isFinite(rawUser.productsSold) || rawUser.productsSold < 0) {
-    out.productsSold = 0;
+  if (typeof rawUser.productsSold !== "number" || !Number.isInteger(rawUser.productsSold) || rawUser.productsSold < 0) {
+    out.productsSold = resolvedProfile.productsSold;
   }
   if (typeof rawUser.operatingExpensesPaid !== "number" || !Number.isFinite(rawUser.operatingExpensesPaid) || rawUser.operatingExpensesPaid < 0) {
     out.operatingExpensesPaid = resolvedProfile.operatingExpensesPaid;
@@ -5015,7 +5340,7 @@ function buildAction1UserRepairFields(rawUser, resolvedProfile, uid) {
   if (typeof rawUser.customerSatisfaction !== "number" || !Number.isFinite(rawUser.customerSatisfaction) || rawUser.customerSatisfaction < 15 || rawUser.customerSatisfaction > 100) {
     out.customerSatisfaction = resolvedProfile.customerSatisfaction;
   }
-  if (typeof rawUser.unlockedProducts !== "number" || !Number.isFinite(rawUser.unlockedProducts) || rawUser.unlockedProducts < 0 || rawUser.unlockedProducts > 50) {
+  if (typeof rawUser.unlockedProducts !== "number" || !Number.isInteger(rawUser.unlockedProducts) || rawUser.unlockedProducts < 0 || rawUser.unlockedProducts > 50) {
     out.unlockedProducts = resolvedProfile.unlockedProducts;
   }
   if (!Array.isArray(rawUser.claimedMilestones) || rawUser.claimedMilestones.length > 35 || rawUser.claimedMilestones.length > 0 && (typeof rawUser.claimedMilestones[0] !== "string" || rawUser.claimedMilestones[0].length > 40)) {
@@ -5054,8 +5379,8 @@ function isRawShopRuleReady(rawShop, uid) {
     if (!(k in rawShop)) return false;
   }
   const shopLevel = rawShop.shopLevel;
-  const maxFurniture = typeof shopLevel === "number" ? Math.min(36, 24 + (shopLevel - 1) * 3) : 24;
-  return rawShop.ownerUid === uid && isFirestoreTimestamp(rawShop.createdAt) && isFirestoreTimestamp(rawShop.updatedAt) && typeof rawShop.shopName === "string" && rawShop.shopName.length >= 1 && rawShop.shopName.length <= 50 && typeof shopLevel === "number" && Number.isFinite(shopLevel) && shopLevel >= 1 && shopLevel <= 5 && typeof rawShop.layoutVersion === "number" && Number.isFinite(rawShop.layoutVersion) && rawShop.layoutVersion >= 1 && isValidClientCustomization(rawShop.customization) && isValidClientSkuMap(rawShop.storage, 999) && isValidClientPriceMap(rawShop.prices) && Array.isArray(rawShop.furniture) && rawShop.furniture.length <= maxFurniture && (rawShop.furniture.length === 0 || Boolean(rawShop.furniture[0] && typeof rawShop.furniture[0] === "object" && ["id", "kind", "gridX", "gridZ", "rotation", "slots"].every((k) => k in rawShop.furniture[0])));
+  const maxFurniture = typeof shopLevel === "number" ? Math.min(36, 24 + (Math.floor(shopLevel) - 1) * 3) : 24;
+  return rawShop.ownerUid === uid && isFirestoreTimestamp(rawShop.createdAt) && isFirestoreTimestamp(rawShop.updatedAt) && typeof rawShop.shopName === "string" && rawShop.shopName.length >= 1 && rawShop.shopName.length <= 50 && typeof shopLevel === "number" && Number.isInteger(shopLevel) && shopLevel >= 1 && shopLevel <= 5 && typeof rawShop.layoutVersion === "number" && Number.isInteger(rawShop.layoutVersion) && rawShop.layoutVersion >= 1 && isValidClientCustomization(rawShop.customization) && isValidClientSkuMap(rawShop.storage, 999) && isValidClientPriceMap(rawShop.prices) && Array.isArray(rawShop.furniture) && rawShop.furniture.length <= maxFurniture && (rawShop.furniture.length === 0 || Boolean(rawShop.furniture[0] && typeof rawShop.furniture[0] === "object" && ["id", "kind", "gridX", "gridZ", "rotation", "slots"].every((k) => k in rawShop.furniture[0])));
 }
 function buildShopAction1RepairFields(rawShop, shopData, uid) {
   const out = {};
@@ -5065,13 +5390,13 @@ function buildShopAction1RepairFields(rawShop, shopData, uid) {
   if (!isFirestoreTimestamp(rawShop.createdAt)) {
     out.createdAt = serverTimestamp2();
   }
-  if (typeof rawShop.shopLevel !== "number" || !Number.isFinite(rawShop.shopLevel) || rawShop.shopLevel < 1 || rawShop.shopLevel > 5) {
-    out.shopLevel = 1;
+  if (typeof rawShop.shopLevel !== "number" || !Number.isInteger(rawShop.shopLevel) || rawShop.shopLevel < 1 || rawShop.shopLevel > 5) {
+    out.shopLevel = shopData.shopLevel;
   }
   if (typeof rawShop.shopName !== "string" || rawShop.shopName.length < 1 || rawShop.shopName.length > 50) {
     out.shopName = shopData.shopName;
   }
-  if (typeof rawShop.layoutVersion !== "number" || !Number.isFinite(rawShop.layoutVersion) || rawShop.layoutVersion < 1) {
+  if (typeof rawShop.layoutVersion !== "number" || !Number.isInteger(rawShop.layoutVersion) || rawShop.layoutVersion < 1) {
     out.layoutVersion = shopData.layoutVersion;
   }
   if (!isValidClientCustomization(rawShop.customization)) {
@@ -5083,7 +5408,7 @@ function buildShopAction1RepairFields(rawShop, shopData, uid) {
   if (!isValidClientPriceMap(rawShop.prices)) {
     out.prices = shopData.prices;
   }
-  const effShopLevel = typeof rawShop.shopLevel === "number" && Number.isFinite(rawShop.shopLevel) && rawShop.shopLevel >= 1 && rawShop.shopLevel <= 5 ? rawShop.shopLevel : 1;
+  const effShopLevel = typeof rawShop.shopLevel === "number" && Number.isInteger(rawShop.shopLevel) && rawShop.shopLevel >= 1 && rawShop.shopLevel <= 5 ? rawShop.shopLevel : shopData.shopLevel;
   const maxFurniture = Math.min(36, 24 + (effShopLevel - 1) * 3);
   if (!Array.isArray(rawShop.furniture) || rawShop.furniture.length > maxFurniture || rawShop.furniture.length > 0 && (!rawShop.furniture[0] || typeof rawShop.furniture[0] !== "object" || !["id", "kind", "gridX", "gridZ", "rotation", "slots"].every((k) => k in rawShop.furniture[0]))) {
     out.furniture = shopData.furniture;
@@ -5121,7 +5446,7 @@ function isRawLeaderboardRuleReady(rawLb, uid) {
   if (typeof rawLb.totalSales !== "number" || !Number.isFinite(rawLb.totalSales) || rawLb.totalSales < 0) return false;
   if (typeof rawLb.lifetimeProfit !== "number" || !Number.isFinite(rawLb.lifetimeProfit)) return false;
   if (typeof rawLb.businessValue !== "number" || !Number.isFinite(rawLb.businessValue) || rawLb.businessValue < 0) return false;
-  if (typeof rawLb.shopLevel !== "number" || !Number.isFinite(rawLb.shopLevel) || rawLb.shopLevel < 1 || rawLb.shopLevel > 5) return false;
+  if (typeof rawLb.shopLevel !== "number" || !Number.isInteger(rawLb.shopLevel) || rawLb.shopLevel < 1 || rawLb.shopLevel > 5) return false;
   if (!isFirestoreTimestamp(rawLb.updatedAt)) return false;
   return true;
 }
@@ -5148,7 +5473,7 @@ function buildLeaderboardAction1RepairPatch(rawLb, profile, shopName, uid, inclu
   if (typeof rawLb.shopName !== "string" || rawLb.shopName.length < 1 || rawLb.shopName.length > 50) {
     out.shopName = sanitizeShopName(shopName, profile.displayName);
   }
-  if ("playerLevel" in rawLb && (typeof rawLb.playerLevel !== "number" || !Number.isInteger(rawLb.playerLevel) || rawLb.playerLevel < 1 || rawLb.playerLevel > 50)) {
+  if (!("playerLevel" in rawLb) || typeof rawLb.playerLevel !== "number" || !Number.isInteger(rawLb.playerLevel) || rawLb.playerLevel < 1 || rawLb.playerLevel > 50) {
     out.playerLevel = Math.max(1, Math.min(50, Math.floor(profile.playerLevel)));
   }
   if (typeof rawLb.totalSales !== "number" || !Number.isFinite(rawLb.totalSales) || rawLb.totalSales < 0) {
@@ -5160,8 +5485,8 @@ function buildLeaderboardAction1RepairPatch(rawLb, profile, shopName, uid, inclu
   if (typeof rawLb.businessValue !== "number" || !Number.isFinite(rawLb.businessValue) || rawLb.businessValue < 0) {
     out.businessValue = STARTING_CASH;
   }
-  if (typeof rawLb.shopLevel !== "number" || !Number.isFinite(rawLb.shopLevel) || rawLb.shopLevel < 1 || rawLb.shopLevel > 5) {
-    out.shopLevel = 1;
+  if (typeof rawLb.shopLevel !== "number" || !Number.isInteger(rawLb.shopLevel) || rawLb.shopLevel < 1 || rawLb.shopLevel > 5) {
+    out.shopLevel = Math.max(1, Math.min(5, Math.floor(profile.shopLevel)));
   }
   for (const extraKey of getExtraKeys(rawLb, LEADERBOARD_SCHEMA_KEYS)) {
     out[extraKey] = deleteField2();
@@ -5211,6 +5536,9 @@ async function validateSaleOnServer(params) {
 async function loadOrInitializePlayer(user) {
   if (!db) throw new Error("Firebase is not configured.");
   const uid = requireAuthenticatedUid(user?.uid);
+  if (isGuestUid(uid)) {
+    throw new Error("Guest sessions must remain stored locally and cannot write directly to user cloud paths.");
+  }
   const userRef = doc3(db, "users", uid);
   const shopRef = doc3(db, "shops", uid);
   const leaderboardRef = doc3(db, "leaderboard", uid);
@@ -6246,6 +6574,247 @@ async function syncOfflineQueueToFirestore(params) {
     syncedCount,
     remainingQueue: remaining.length
   };
+}
+function hasSignificantCloudProgress(rawUser, rawShop) {
+  if (!rawUser || typeof rawUser !== "object") return false;
+  const cashChanged = typeof rawUser.cash === "number" && Math.abs(rawUser.cash - STARTING_CASH) >= 1;
+  const xpGained = typeof rawUser.xp === "number" && rawUser.xp > 0;
+  const levelUp = typeof rawUser.playerLevel === "number" && rawUser.playerLevel > 1;
+  const salesMade = typeof rawUser.totalSales === "number" && rawUser.totalSales > 0;
+  const customers = typeof rawUser.customersServed === "number" && rawUser.customersServed > 0;
+  const milestones = Array.isArray(rawUser.claimedMilestones) && rawUser.claimedMilestones.length > 0;
+  const bagItems = sumProductMap(rawUser.bag) > 0;
+  const shopLv = rawShop && typeof rawShop.shopLevel === "number" && rawShop.shopLevel > 1;
+  const storageItems = rawShop ? sumProductMap(rawShop.storage) > 0 : false;
+  const stockedShelves = rawShop && Array.isArray(rawShop.furniture) ? rawShop.furniture.some((f) => Array.isArray(f?.slots) && f.slots.some((s) => s && s.quantity > 0)) : false;
+  return Boolean(cashChanged || xpGained || levelUp || salesMade || customers || milestones || bagItems || shopLv || storageItems || stockedShelves);
+}
+function generateGuestLinkIdempotencyKey(guestId) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `lnk_${crypto.randomUUID().replace(/-/g, "")}`;
+  }
+  return `lnk_${guestId.slice(-10)}_${Date.now().toString(36)}`;
+}
+async function inspectCloudAccountForLinking(firebaseUser) {
+  if (!db) throw new Error("Firebase is not configured.");
+  const uid = requireAuthenticatedUid(firebaseUser?.uid);
+  if (isGuestUid(uid)) {
+    throw new Error("Cannot inspect a guest ID as a cloud account.");
+  }
+  const userRef = doc3(db, "users", uid);
+  const shopRef = doc3(db, "shops", uid);
+  const lbRef = doc3(db, "leaderboard", uid);
+  const migrationRef = doc3(db, "migrations", uid);
+  const [userSnap, shopSnap, lbSnap, migrationSnap] = await Promise.all([
+    getDoc3(userRef),
+    getDoc3(shopRef),
+    getDoc3(lbRef),
+    getDoc3(migrationRef)
+  ]);
+  const rawUser = userSnap.exists() ? userSnap.data() : null;
+  const rawShop = shopSnap.exists() ? shopSnap.data() : null;
+  const cloudProfile = rawUser ? resolveReturningProfile(rawUser, uid) : null;
+  const cloudShop = rawShop ? resolveReturningShop(rawShop, uid, cloudProfile?.displayName ?? firebaseUser.displayName ?? "Shopkeeper") : null;
+  const migrationData = migrationSnap.exists() ? migrationSnap.data() : null;
+  return {
+    uid,
+    userExists: userSnap.exists(),
+    shopExists: shopSnap.exists(),
+    leaderboardExists: lbSnap.exists(),
+    migrationExists: migrationSnap.exists(),
+    migrationData,
+    cloudProfile,
+    cloudShop,
+    hasCloudSave: userSnap.exists() || shopSnap.exists(),
+    hasSignificantProgress: hasSignificantCloudProgress(rawUser, rawShop)
+  };
+}
+async function executeAtomicGuestToCloudTransfer(params) {
+  if (!db) throw new Error("Firebase is not configured.");
+  const uid = requireAuthenticatedUid(params.firebaseUser?.uid);
+  const guestSnapshot = params.guestSnapshot;
+  if (!guestSnapshot || !isGuestUid(guestSnapshot.uid)) {
+    throw new Error("Invalid local guest save snapshot.");
+  }
+  const userRef = doc3(db, "users", uid);
+  const shopRef = doc3(db, "shops", uid);
+  const lbRef = doc3(db, "leaderboard", uid);
+  const migrationRef = doc3(db, "migrations", uid);
+
+  const rawProfile = resolveReturningProfile(guestSnapshot.profile, uid);
+  const rawShop = resolveReturningShop(guestSnapshot.shop, uid, rawProfile.displayName);
+  const fbName = params.firebaseUser.displayName ? sanitizeDisplayName(params.firebaseUser.displayName) : "";
+  const finalDisplayName = (rawProfile.displayName === "Guest Shopkeeper" || rawProfile.displayName === "Shopkeeper") && fbName ? fbName : rawProfile.displayName;
+  const finalPhotoURL = rawProfile.photoURL || sanitizePhotoUrl(params.firebaseUser.photoURL);
+  const finalShopName = rawShop.shopName === "Guest's Corner Mart" && finalDisplayName !== "Guest Shopkeeper" ? sanitizeShopName("", finalDisplayName) : rawShop.shopName;
+
+  const cleanCash = Math.max(0, Math.min(5e6, Math.round(rawProfile.cash * 100) / 100));
+  const cleanSales = Math.max(0, Math.min(1e7, Math.round(rawProfile.totalSales * 100) / 100));
+  const cleanCustomers = Math.max(0, Math.min(1e5, Math.floor(rawProfile.customersServed)));
+  const cleanProductsSold = Math.max(0, Math.min(5e5, Math.floor(rawProfile.productsSold)));
+  const cleanXp = Math.max(0, Math.min(15e4, Math.floor(rawProfile.xp)));
+  const cleanLevel = Math.max(1, Math.min(50, Math.floor(rawProfile.playerLevel)));
+  const cleanShopLevel = Math.max(1, Math.min(5, Math.floor(rawShop.shopLevel)));
+  const cleanBag = sanitizeBagToCapacity(rawProfile.bag, rawProfile.bagCapacity);
+  const tempProfile = {
+    ...rawProfile,
+    uid,
+    displayName: finalDisplayName,
+    photoURL: finalPhotoURL,
+    cash: cleanCash,
+    playerLevel: cleanLevel,
+    xp: cleanXp,
+    totalSales: cleanSales,
+    customersServed: cleanCustomers,
+    productsSold: cleanProductsSold,
+    shopLevel: cleanShopLevel,
+    unlockedProducts: Math.max(getUnlockedProductCount(cleanLevel), Math.min(50, Math.floor(rawProfile.unlockedProducts))),
+    bag: cleanBag,
+    lastTxId: params.idempotencyKey,
+    schemaVersion: SCHEMA_VERSION
+  };
+  const tempShop = {
+    ...rawShop,
+    ownerUid: uid,
+    shopName: finalShopName,
+    shopLevel: cleanShopLevel,
+    layoutVersion: Math.max(2, Math.floor(rawShop.layoutVersion))
+  };
+  const computedBusinessValue = Math.max(0, Math.round(computeBusinessValue(tempProfile, tempShop) * 100) / 100);
+  tempProfile.businessValue = computedBusinessValue;
+
+  const diag = {
+    operationType: "write",
+    subOperation: "atomic_guest_to_cloud_link",
+    targetPath: `migrations/${uid}`,
+    changedFields: []
+  };
+  try {
+    await runTransaction2(db, async (tx) => {
+      const [userSnap, shopSnap, lbSnap, migrationSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(shopRef),
+        tx.get(lbRef),
+        tx.get(migrationRef)
+      ]);
+      if (migrationSnap.exists()) {
+        const prev = migrationSnap.data();
+        if (prev?.guestId === guestSnapshot.uid) {
+          throw new Error("ALREADY_LINKED_SAME_GUEST");
+        }
+        throw new Error("This cloud account has already completed a guest progress link.");
+      }
+      if (userSnap.exists() && !params.allowOverwriteExistingCloud) {
+        throw new Error("CLOUD_PROGRESS_EXISTS");
+      }
+      const existingCreatedAt = userSnap.exists() && isFirestoreTimestamp(userSnap.data()?.createdAt) ? userSnap.data().createdAt : serverTimestamp2();
+      const existingShopCreatedAt = shopSnap.exists() && isFirestoreTimestamp(shopSnap.data()?.createdAt) ? shopSnap.data().createdAt : serverTimestamp2();
+
+      tx.set(migrationRef, {
+        uid,
+        guestId: guestSnapshot.uid,
+        idempotencyKey: params.idempotencyKey,
+        createdAt: serverTimestamp2()
+      });
+      const userPayload = {
+        uid,
+        displayName: tempProfile.displayName,
+        photoURL: tempProfile.photoURL,
+        avatarPreset: tempProfile.avatarPreset,
+        cash: tempProfile.cash,
+        playerLevel: tempProfile.playerLevel,
+        xp: tempProfile.xp,
+        totalSales: tempProfile.totalSales,
+        lifetimeProfit: tempProfile.lifetimeProfit,
+        operatingExpensesPaid: tempProfile.operatingExpensesPaid,
+        customerSatisfaction: tempProfile.customerSatisfaction,
+        customersServed: tempProfile.customersServed,
+        returningCustomersServed: tempProfile.returningCustomersServed,
+        complaintsCount: tempProfile.complaintsCount,
+        productsSold: tempProfile.productsSold,
+        shopLevel: tempProfile.shopLevel,
+        unlockedProducts: tempProfile.unlockedProducts,
+        claimedMilestones: tempProfile.claimedMilestones,
+        bag: tempProfile.bag,
+        bagCapacity: tempProfile.bagCapacity,
+        lastTxId: params.idempotencyKey,
+        businessValue: tempProfile.businessValue,
+        productPerformance: tempProfile.productPerformance,
+        dailySummary: tempProfile.dailySummary,
+        recentFeedback: tempProfile.recentFeedback,
+        schemaVersion: SCHEMA_VERSION,
+        createdAt: existingCreatedAt,
+        lastSeenAt: serverTimestamp2()
+      };
+      if (userSnap.exists()) {
+        tx.set(userRef, userPayload);
+      } else {
+        tx.set(userRef, userPayload);
+      }
+      const shopPayload = {
+        ownerUid: uid,
+        shopName: tempShop.shopName,
+        shopLevel: tempShop.shopLevel,
+        layoutVersion: tempShop.layoutVersion,
+        customization: tempShop.customization,
+        storage: tempShop.storage,
+        prices: tempShop.prices,
+        furniture: tempShop.furniture,
+        createdAt: existingShopCreatedAt,
+        updatedAt: serverTimestamp2()
+      };
+      tx.set(shopRef, shopPayload);
+      const lbPayload = {
+        uid,
+        displayName: tempProfile.displayName,
+        photoURL: tempProfile.photoURL,
+        avatarPreset: tempProfile.avatarPreset,
+        shopName: tempShop.shopName,
+        playerLevel: tempProfile.playerLevel,
+        totalSales: tempProfile.totalSales,
+        lifetimeProfit: tempProfile.lifetimeProfit,
+        businessValue: tempProfile.businessValue,
+        shopLevel: tempProfile.shopLevel,
+        schemaVersion: SCHEMA_VERSION,
+        updatedAt: serverTimestamp2()
+      };
+      tx.set(lbRef, lbPayload);
+    });
+
+    const readServerSnap = async (ref) => {
+      try {
+        return await getDocFromServer3(ref);
+      } catch {
+        return await getDoc3(ref);
+      }
+    };
+    const [vMigration, vUser, vShop] = await Promise.all([
+      readServerSnap(migrationRef),
+      readServerSnap(userRef),
+      readServerSnap(shopRef)
+    ]);
+    if (!vMigration.exists() || !vUser.exists() || !vShop.exists()) {
+      throw new Error("Cloud save verification could not confirm all documents. Your local Guest backup was kept intact.");
+    }
+    const verifiedUser = resolveReturningProfile(vUser.data(), uid);
+    const verifiedShop = resolveReturningShop(vShop.data(), uid, verifiedUser.displayName);
+    if (Math.abs(verifiedUser.cash - tempProfile.cash) > 0.01 || verifiedUser.xp !== tempProfile.xp || verifiedShop.shopLevel !== tempShop.shopLevel) {
+      throw new Error("Verified cloud save metrics mismatched after linking. Local Guest backup kept intact.");
+    }
+    return {
+      verified: true,
+      profile: verifiedUser,
+      shop: verifiedShop
+    };
+  } catch (error) {
+    if (error instanceof Error && (error.message === "ALREADY_LINKED_SAME_GUEST" || error.message === "CLOUD_PROGRESS_EXISTS")) {
+      throw error;
+    }
+    if (error instanceof Error && !error.message.startsWith("{")) {
+      throw error;
+    }
+    handleFirestoreError(error, "write", diag.targetPath, diag);
+  }
 }
 
 // src/ui/BagModal.tsx
@@ -10659,9 +11228,10 @@ import { Fragment as Fragment2, jsx as jsx9, jsxs as jsxs7 } from "react/jsx-run
 var SAVE_STATUS_LABEL = {
   synced: "Saved",
   saving: "Saving...",
-  offline: "Offline",
+  offline: "Saved locally",
+  local: "Saved locally",
   syncing: "Syncing...",
-  preview: "Guest · not saved"
+  preview: "Guest · local save"
 };
 var DIFFICULTY_TEXT_STYLE = {
   easy: "text-emerald-700 dark:text-emerald-400",
@@ -10674,6 +11244,7 @@ function GameHUD({
   settings,
   saveStatus,
   networkState,
+  isGuest = false,
   pendingSyncCount,
   telemetry,
   activeDestination,
@@ -10741,7 +11312,7 @@ function GameHUD({
     onSprintChange(next);
   };
   const navDistance = activeDestination ? Math.round(Math.hypot(activeDestination.x - telemetry.x, activeDestination.z - telemetry.z)) : null;
-  const networkLabel = networkState === "syncing" ? `Syncing${pendingSyncCount > 0 ? ` (${pendingSyncCount})` : ""}` : networkState === "offline" ? `Offline${pendingSyncCount > 0 ? ` · ${pendingSyncCount} queued` : ""}` : saveStatus === "preview" ? "Guest" : "Online";
+  const networkLabel = isGuest ? (networkState === "offline" ? "Guest · Offline Local" : "Guest · Local Save") : networkState === "syncing" ? `Syncing${pendingSyncCount > 0 ? ` (${pendingSyncCount})` : ""}` : networkState === "offline" ? `Offline${pendingSyncCount > 0 ? ` · ${pendingSyncCount} queued` : ""}` : saveStatus === "preview" ? "Guest" : "Online";
   const interactKey = formatKeyCodeLabel(settings.keyBindings.interact);
   const sprintKey = formatKeyCodeLabel(settings.keyBindings.sprint);
   const rightJoystick = settings.joystickSide === "right";
@@ -11286,6 +11857,8 @@ function LeaderboardModal({
   shopName,
   isPreviewMode,
   isOfflineMode = false,
+  isGuest = false,
+  onLinkAccount,
   onClose
 }) {
   const [metric, setMetric] = useState5("businessValue");
@@ -11309,7 +11882,7 @@ function LeaderboardModal({
       businessValue: currentUser.businessValue,
       shopLevel: currentUser.shopLevel
     };
-    if (isPreviewMode || isOfflineMode) {
+    if (isPreviewMode || isOfflineMode || isGuest) {
       setEntries([selfRow]);
       setLoading(false);
       return;
@@ -11319,14 +11892,14 @@ function LeaderboardModal({
       setEntries(rows);
     } catch {
       setEntries([selfRow]);
-      setError("Offline or unreachable \u2014 showing your local business entry only.");
+      setError("Offline or unreachable — showing your local business entry only.");
     } finally {
       setLoading(false);
     }
   };
   useEffect3(() => {
     void loadRankings(metric);
-  }, [metric, isPreviewMode, isOfflineMode]);
+  }, [metric, isPreviewMode, isOfflineMode, isGuest]);
   const formatMetricValue = (entry, m) => {
     if (m === "shopLevel") return `Shop Lv.${entry.shopLevel}`;
     return formatCurrency(entry[m]);
@@ -11356,14 +11929,14 @@ function LeaderboardModal({
                 }
               ),
               /* @__PURE__ */ jsxs8("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: [
-                "Main City Park Monument \xB7",
+                "Main City Park Monument ·",
                 " ",
-                isOfflineMode ? "Offline Session (Syncs When Online)" : "Live Firestore Rankings"
+                isGuest ? "Disabled in Guest Mode (Local Entry Only)" : isOfflineMode ? "Offline Session (Global Sync Paused)" : "Live Firestore Rankings"
               ] })
             ] })
           ] }),
           /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-1.5", children: [
-            /* @__PURE__ */ jsx10(
+            !isGuest && /* @__PURE__ */ jsx10(
               "button",
               {
                 type: "button",
@@ -11396,6 +11969,30 @@ function LeaderboardModal({
           tab.id
         )) }),
         /* @__PURE__ */ jsxs8("div", { className: "flex-1 overflow-y-auto p-5 sm:p-6 space-y-3", children: [
+          isGuest && /* @__PURE__ */ jsxs8("div", {
+            "data-testid": "leaderboard-guest-notice",
+            className: "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-300 dark:border-sky-500/40 bg-sky-50/90 dark:bg-sky-950/50 p-3.5 text-xs text-sky-950 dark:text-sky-100",
+            children: [
+              /* @__PURE__ */ jsx10("span", {
+                className: "font-medium",
+                children: "Global leaderboard submission and online rankings are disabled in Guest Mode. Only your local shop entry is shown."
+              }),
+              onLinkAccount && /* @__PURE__ */ jsx10("button", {
+                type: "button",
+                "data-testid": "leaderboard-link-account-btn",
+                onClick: () => {
+                  onClose();
+                  onLinkAccount();
+                },
+                className: "clay-btn min-h-[34px] rounded-xl bg-sky-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-sky-500 cursor-pointer whitespace-nowrap",
+                children: "Link Guest Progress to Account"
+              })
+            ]
+          }),
+          !isGuest && isOfflineMode && /* @__PURE__ */ jsx10("div", {
+            className: "rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/60 p-3 text-xs font-medium text-amber-800 dark:text-amber-200",
+            children: "You are offline — global leaderboard rankings require an active internet connection. Showing your local entry only."
+          }),
           error && /* @__PURE__ */ jsx10("div", { className: "rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/60 p-3 text-xs font-medium text-amber-800 dark:text-amber-200", children: error }),
           selfIndex >= 0 && !loading && /* @__PURE__ */ jsxs8("div", { className: "neu-card flex items-center justify-between rounded-2xl px-4 py-3 text-xs", children: [
             /* @__PURE__ */ jsxs8("span", { className: "font-bold text-slate-700 dark:text-slate-300", children: [
@@ -12324,7 +12921,7 @@ function PauseModal({
               className: "flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-sky-400/50 bg-sky-500/10 dark:bg-sky-950/40 px-4 py-2.5 text-sm font-semibold text-sky-900 dark:text-sky-100 hover:bg-sky-500/20 transition-colors cursor-pointer",
               children: [
                 /* @__PURE__ */ jsx13(LogIn, { className: "h-4 w-4 text-sky-600 dark:text-sky-400", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx13("span", { children: "Sign in / Create Account to save" })
+                /* @__PURE__ */ jsx13("span", { children: "Link Guest Progress to Account" })
               ]
             }
           ) : confirmingSignOut ? /* @__PURE__ */ jsxs11(
@@ -12510,6 +13107,10 @@ function AuthModal({
   externalError = "",
   sessionError = "",
   retryingSession = false,
+  linkMode = false,
+  guestSummary = null,
+  onContinueAsGuest,
+  onCancelLinkMode,
   onClearExternalError,
   onToggleTheme,
   onGoogleAuth,
@@ -12667,6 +13268,21 @@ function AuthModal({
     }
   };
 
+  const handleGuestClick = async () => {
+    if (busyAction || !onContinueAsGuest) return;
+    setErrorMsg("");
+    setSuccessMsg("");
+    onClearExternalError?.();
+    setBusyAction("guest");
+    try {
+      await onContinueAsGuest();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not initialize local Guest session.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
   return /* @__PURE__ */ jsxsAuth("div", {
     "data-testid": "auth-screen",
     role: "dialog",
@@ -12682,7 +13298,7 @@ function AuthModal({
             className: "glass-hud flex min-h-[42px] items-center gap-2 rounded-2xl px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100",
             children: [
               /* @__PURE__ */ jsxAuth(AuthShieldCheck, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsxAuth("span", { children: "Sunvale · Account Required" })
+              /* @__PURE__ */ jsxAuth("span", { children: linkMode ? "Link Guest Progress to Account" : "Sunvale · Cloud or Offline Guest" })
             ]
           }),
           /* @__PURE__ */ jsxAuth("button", {
@@ -12711,7 +13327,7 @@ function AuthModal({
                     /* @__PURE__ */ jsxAuth("h1", {
                       id: "auth-modal-title",
                       className: "font-display text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white",
-                      children: mode === "register" ? "Create Shopkeeper Account" : mode === "forgot" ? "Reset Password" : "Welcome to Sunvale"
+                      children: linkMode ? "Sign In to Link Guest Save" : mode === "register" ? "Create Shopkeeper Account" : mode === "forgot" ? "Reset Password" : "Welcome to Sunvale"
                     })
                   ]
                 })
@@ -12723,7 +13339,7 @@ function AuthModal({
               className: "flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/35 dark:bg-amber-950/50 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-100",
               children: [
                 /* @__PURE__ */ jsxAuth(AuthAlertCircle, { className: "h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsxAuth("span", { children: "You are currently offline. Creating a new account, signing in, or resetting a password requires an internet connection." })
+                /* @__PURE__ */ jsxAuth("span", { children: linkMode ? "You are offline. Reconnect to link your Guest progress, or return to offline Guest Mode without losing data." : "You are currently offline. Google or Email sign-in needs internet, or click Continue as Guest to play Single Player offline right now." })
               ]
             }),
             reasonNotice && /* @__PURE__ */ jsxsAuth("div", {
@@ -12739,7 +13355,7 @@ function AuthModal({
               className: "flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/35 dark:bg-amber-950/50 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-100",
               children: [
                 /* @__PURE__ */ jsxAuth(AuthAlertCircle, { className: "h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsxAuth("span", { children: "Firebase authentication is not configured in this environment. Account sign-in is required to play Sunvale." })
+                /* @__PURE__ */ jsxAuth("span", { children: "Cloud authentication is currently unavailable in this environment. You can still play full Single Player immediately with Continue as Guest." })
               ]
             }),
             sessionError && /* @__PURE__ */ jsxsAuth("div", {
@@ -13175,10 +13791,41 @@ function AuthModal({
               ]
             }),
             /* @__PURE__ */ jsxAuth("div", {
-              className: "border-t border-slate-200/80 dark:border-white/10 pt-3.5 text-center",
-              children: /* @__PURE__ */ jsxAuth("p", {
-                className: "text-[11px] font-medium text-slate-500 dark:text-slate-400",
-                children: "Your shop inventory, cash, and XP sync permanently under your Firebase account."
+              className: "border-t border-slate-200/80 dark:border-white/10 pt-3.5 space-y-2.5",
+              children: linkMode ? /* @__PURE__ */ jsxAuth("button", {
+                type: "button",
+                "data-testid": "auth-cancel-link-btn",
+                onClick: () => onCancelLinkMode?.(),
+                className: "min-h-[44px] w-full rounded-2xl border border-slate-300 dark:border-white/15 bg-white/80 dark:bg-slate-800/80 px-4 py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-slate-800 cursor-pointer",
+                children: "Cancel Linking & Return to Guest Mode"
+              }) : /* @__PURE__ */ jsxsAuth("div", {
+                className: "space-y-2",
+                children: [
+                  onContinueAsGuest && /* @__PURE__ */ jsxsAuth("button", {
+                    type: "button",
+                    "data-testid": "auth-continue-guest-btn",
+                    disabled: Boolean(busyAction),
+                    onClick: () => void handleGuestClick(),
+                    className: "clay-btn flex min-h-[50px] w-full flex-col items-center justify-center rounded-2xl border-2 border-emerald-500/45 bg-emerald-50/90 dark:bg-emerald-950/45 px-4 py-2.5 text-emerald-950 dark:text-emerald-100 hover:bg-emerald-100/90 dark:hover:bg-emerald-900/55 disabled:opacity-50 cursor-pointer",
+                    children: [
+                      /* @__PURE__ */ jsxsAuth("span", {
+                        className: "flex items-center gap-2 text-sm font-extrabold",
+                        children: [
+                          busyAction === "guest" && /* @__PURE__ */ jsxAuth(AuthLoader2, { className: "h-4 w-4 animate-spin", "aria-hidden": "true" }),
+                          /* @__PURE__ */ jsxAuth("span", { children: guestSummary?.exists ? "Continue as Guest (Resume Local Save)" : "Continue as Guest" })
+                        ]
+                      }),
+                      /* @__PURE__ */ jsxAuth("span", {
+                        className: "text-[11px] font-medium text-emerald-800/85 dark:text-emerald-300/85",
+                        children: guestSummary?.exists ? `${guestSummary.displayName} · Lv.${guestSummary.playerLevel} · ${formatCurrency(guestSummary.cash)} · Saved on device` : "Play full Single Player offline — no login or internet needed"
+                      })
+                    ]
+                  }),
+                  /* @__PURE__ */ jsxAuth("p", {
+                    className: "text-center text-[11px] font-medium text-slate-500 dark:text-slate-400",
+                    children: "Cloud accounts sync across devices & unlock Multiplayer. Guest saves stay stored locally."
+                  })
+                ]
               })
             })
           ]
@@ -13193,7 +13840,7 @@ function AuthModal({
 import { useState as useState7 } from "react";
 import { Calendar as ProfileCalendar, LogIn as ProfileLogIn, Mail as ProfileMail, ShieldCheck as ProfileShieldCheck, X as X6 } from "lucide-react";
 import { jsx as jsx15, jsxs as jsxs13 } from "react/jsx-runtime";
-function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose }) {
+function ProfileModal({ profile, authMeta, isGuest = false, guestId = null, onOpenAuth, onLinkGuestAccount, onSaveProfile, onClose }) {
   const [displayName, setDisplayName] = useState7(profile.displayName);
   const [photoURL, setPhotoURL] = useState7(profile.photoURL);
   const [avatarPreset, setAvatarPreset] = useState7(profile.avatarPreset);
@@ -13252,7 +13899,7 @@ function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose })
             ),
             /* @__PURE__ */ jsxs13("div", { className: "min-w-0 flex-1", children: [
               /* @__PURE__ */ jsx15("div", { className: "text-sm font-semibold text-slate-900 dark:text-white truncate", children: displayName || "Shopkeeper" }),
-              /* @__PURE__ */ jsx15("div", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Shown on your profile & Park Leaderboard" })
+              /* @__PURE__ */ jsx15("div", { className: "text-xs text-slate-500 dark:text-slate-400", children: isGuest ? "Stored locally on this device" : "Shown on your profile & Park Leaderboard" })
             ] })
           ] }),
           authMeta && /* @__PURE__ */ jsxs13("div", {
@@ -13261,30 +13908,32 @@ function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose })
             children: [
               /* @__PURE__ */ jsxs13("div", { className: "flex items-center justify-between gap-2", children: [
                 /* @__PURE__ */ jsxs13("span", { className: "flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100", children: [
-                  /* @__PURE__ */ jsx15(ProfileShieldCheck, { className: `h-3.5 w-3.5 ${authMeta.signedIn ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx15("span", { children: authMeta.providerLabel })
+                  /* @__PURE__ */ jsx15(ProfileShieldCheck, { className: `h-3.5 w-3.5 ${authMeta.signedIn && !isGuest ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx15("span", { children: isGuest ? "Offline Guest Profile" : authMeta.providerLabel })
                 ] }),
-                authMeta.signedIn ? /* @__PURE__ */ jsx15("span", { className: "font-semibold text-emerald-700 dark:text-emerald-400", children: "Active Account" }) : /* @__PURE__ */ jsx15("span", { className: "text-amber-700 dark:text-amber-400 font-semibold", children: "Local Preview" })
+                authMeta.signedIn && !isGuest ? /* @__PURE__ */ jsx15("span", { className: "font-semibold text-emerald-700 dark:text-emerald-400", children: "Active Account" }) : /* @__PURE__ */ jsx15("span", { className: "text-amber-700 dark:text-amber-400 font-semibold", children: "Saved Locally" })
               ] }),
-              authMeta.email && /* @__PURE__ */ jsxs13("div", { className: "flex items-center gap-2 text-slate-600 dark:text-slate-300 truncate", children: [
+              isGuest && guestId && /* @__PURE__ */ jsxs13("div", { className: "font-mono-num text-[11px] text-slate-500 dark:text-slate-400 truncate", children: ["Guest ID: ", guestId] }),
+              authMeta.email && !isGuest && /* @__PURE__ */ jsxs13("div", { className: "flex items-center gap-2 text-slate-600 dark:text-slate-300 truncate", children: [
                 /* @__PURE__ */ jsx15(ProfileMail, { className: "h-3.5 w-3.5 text-slate-400 shrink-0", "aria-hidden": "true" }),
                 /* @__PURE__ */ jsx15("span", { className: "truncate", children: authMeta.email })
               ] }),
-              memberSince && /* @__PURE__ */ jsxs13("div", { className: "flex items-center gap-2 text-slate-500 dark:text-slate-400", children: [
+              memberSince && !isGuest && /* @__PURE__ */ jsxs13("div", { className: "flex items-center gap-2 text-slate-500 dark:text-slate-400", children: [
                 /* @__PURE__ */ jsx15(ProfileCalendar, { className: "h-3.5 w-3.5 text-slate-400 shrink-0", "aria-hidden": "true" }),
                 /* @__PURE__ */ jsxs13("span", { children: ["Member since ", memberSince] })
               ] }),
-              !authMeta.signedIn && onOpenAuth && /* @__PURE__ */ jsxs13("button", {
+              (isGuest || !authMeta.signedIn) && (onLinkGuestAccount || onOpenAuth) && /* @__PURE__ */ jsxs13("button", {
                 type: "button",
                 "data-testid": "profile-signin-btn",
                 onClick: () => {
                   onClose();
-                  onOpenAuth();
+                  if (onLinkGuestAccount) onLinkGuestAccount();
+                  else onOpenAuth?.();
                 },
                 className: "mt-1 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-500 transition-colors cursor-pointer",
                 children: [
                   /* @__PURE__ */ jsx15(ProfileLogIn, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx15("span", { children: "Sign In or Create Account to Sync" })
+                  /* @__PURE__ */ jsx15("span", { children: isGuest ? "Link Guest Progress to Account" : "Sign In or Create Account to Sync" })
                 ]
               })
             ]
@@ -13395,7 +14044,7 @@ var KEY_BINDING_ROWS = [
   { key: "bag", label: "Player Bag" },
   { key: "inventory", label: "Shop / Inventory" }
 ];
-function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = false, canInstallApp = false, isInstalledApp = false, onInstallApp, onOpenAuth, onSignOut, onChange, onClose }) {
+function SettingsModal({ settings, authMeta, isGuest = false, guestId = null, pendingSyncCount = 0, isOffline = false, canInstallApp = false, isInstalledApp = false, onInstallApp, onOpenAuth, onLinkGuestAccount, onSignOut, onChange, onClose }) {
   const [rebindingAction, setRebindingAction] = useState8(null);
   const [confirmingSignOut, setConfirmingSignOut] = useState8(false);
   const update = (key, value) => {
@@ -13833,11 +14482,11 @@ function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = f
                   /* @__PURE__ */ jsxs14("div", { className: "min-w-0", children: [
                     /* @__PURE__ */ jsxs14("div", { className: "flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white", children: [
                       /* @__PURE__ */ jsx16(SettingsUserCheck, { className: "h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0", "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx16("span", { children: authMeta.providerLabel })
+                      /* @__PURE__ */ jsx16("span", { children: isGuest ? "Offline Guest Mode" : authMeta.providerLabel })
                     ] }),
-                    /* @__PURE__ */ jsx16("div", { className: "mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate", children: authMeta.signedIn ? `${authMeta.email || "Authenticated"} · Active Session` : "Playing as Guest · Progress is not saved to cloud" })
+                    /* @__PURE__ */ jsx16("div", { className: "mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate", children: isGuest ? `Guest ID: ${guestId || "Local"} · Saved locally on this device` : authMeta.signedIn ? `${authMeta.email || "Authenticated"} · Active Session` : "Playing as Guest · Saved locally on this device" })
                   ] }),
-                  authMeta.signedIn ? (confirmingSignOut ? /* @__PURE__ */ jsxs14("div", { className: "flex items-center gap-2", children: [
+                  !isGuest && authMeta.signedIn ? (confirmingSignOut ? /* @__PURE__ */ jsxs14("div", { className: "flex items-center gap-2", children: [
                     /* @__PURE__ */ jsx16("button", {
                       type: "button",
                       onClick: () => setConfirmingSignOut(false),
@@ -13864,24 +14513,27 @@ function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = f
                       /* @__PURE__ */ jsx16(SettingsLogOut, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
                       /* @__PURE__ */ jsx16("span", { children: "Sign Out" })
                     ]
-                  })) : onOpenAuth && /* @__PURE__ */ jsxs14("button", {
+                  })) : (onLinkGuestAccount || onOpenAuth) && /* @__PURE__ */ jsxs14("button", {
                     type: "button",
                     "data-testid": "settings-signin-btn",
                     onClick: () => {
                       onClose();
-                      onOpenAuth();
+                      if (onLinkGuestAccount) onLinkGuestAccount();
+                      else onOpenAuth?.();
                     },
                     className: "clay-btn flex min-h-[38px] items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-sky-500 cursor-pointer whitespace-nowrap",
                     children: [
                       /* @__PURE__ */ jsx16(SettingsLogIn, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx16("span", { children: "Sign In / Register" })
+                      /* @__PURE__ */ jsx16("span", { children: isGuest ? "Link Guest Progress to Account" : "Sign In / Register" })
                     ]
                   })
                 ] }),
                 /* @__PURE__ */ jsxs14("div", { className: "flex items-start gap-2 rounded-xl bg-slate-900/5 dark:bg-white/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300", children: [
-                  isOffline || pendingSyncCount > 0 ? /* @__PURE__ */ jsx16(SettingsAlertCircle, { className: "h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5", "aria-hidden": "true" }) : /* @__PURE__ */ jsx16(SettingsCloud, { className: "h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
+                  isGuest || isOffline || pendingSyncCount > 0 ? /* @__PURE__ */ jsx16(SettingsAlertCircle, { className: "h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5", "aria-hidden": "true" }) : /* @__PURE__ */ jsx16(SettingsCloud, { className: "h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
                   /* @__PURE__ */ jsx16("span", {
-                    children: isOffline
+                    children: isGuest
+                      ? "Your cash, shop upgrades, shelves, bag, and stats are saved automatically in local IndexedDB storage. Link an account anytime when online to transfer progress to Cloud."
+                      : isOffline
                       ? `Offline mode active${pendingSyncCount > 0 ? ` · ${pendingSyncCount} change(s) queued to sync` : ""}. Passwords are never stored in Firestore; saves sync exclusively under your Firebase UID.`
                       : "Passwords are never stored in Firestore. Your storefront, inventory, cash, and XP sync securely under your Firebase UID."
                   })
@@ -13952,6 +14604,229 @@ function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = f
       ] })
     }
   );
+}
+
+// src/ui/LinkGuestModal.tsx
+function LinkGuestModal({
+  step,
+  online,
+  firebaseConfigured,
+  guestProfile,
+  guestShop,
+  inspection,
+  errorMessage,
+  onProceedToAuth,
+  onKeepCloud,
+  onOverwriteCloudWithGuest,
+  onCancelStayGuest,
+  onFinishToGame
+}) {
+  if (!step) return null;
+  const guestUnits = guestProfile && guestShop ? sumProductMap(guestProfile.bag) + sumAllShopUnits(guestShop.storage, guestShop.furniture) : 0;
+  const cloudUnits = inspection?.cloudProfile && inspection?.cloudShop ? sumProductMap(inspection.cloudProfile.bag) + sumAllShopUnits(inspection.cloudShop.storage, inspection.cloudShop.furniture) : 0;
+  const canAttemptAuth = online && firebaseConfigured;
+  const migrationBlocked = Boolean(inspection?.migrationExists);
+
+  return /* @__PURE__ */ jsx16("div", {
+    "data-testid": "link-guest-modal",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": "link-guest-title",
+    className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4",
+    children: /* @__PURE__ */ jsxs14("div", {
+      className: "glass-panel w-full max-w-lg rounded-3xl p-6 text-slate-900 dark:text-slate-100 space-y-5",
+      children: [
+        /* @__PURE__ */ jsxs14("div", {
+          className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-3.5",
+          children: [
+            /* @__PURE__ */ jsxs14("div", {
+              className: "flex items-center gap-3",
+              children: [
+                /* @__PURE__ */ jsx16("div", {
+                  className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400",
+                  children: /* @__PURE__ */ jsx16(SettingsCloud, { className: "h-5 w-5", "aria-hidden": "true" })
+                }),
+                /* @__PURE__ */ jsxs14("div", {
+                  children: [
+                    /* @__PURE__ */ jsx16("h2", { id: "link-guest-title", className: "font-display text-lg font-bold text-slate-900 dark:text-white", children: "Link Guest Progress to Account" }),
+                    /* @__PURE__ */ jsx16("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Safe transfer with cloud conflict protection" })
+                  ]
+                })
+              ]
+            }),
+            (step === "confirm" || step === "error" || step === "done") && /* @__PURE__ */ jsx16("button", {
+              type: "button",
+              onClick: step === "done" ? onFinishToGame : onCancelStayGuest,
+              "aria-label": "Close Link Progress Modal",
+              className: "flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 dark:hover:bg-white/10 cursor-pointer",
+              children: /* @__PURE__ */ jsx16(X7, { className: "h-5 w-5" })
+            })
+          ]
+        }),
+        step === "confirm" && /* @__PURE__ */ jsxs14("div", {
+          className: "space-y-4",
+          children: [
+            /* @__PURE__ */ jsx16("p", {
+              className: "text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300",
+              children: "Sign in with Google or Email & Password to transfer your local Guest shop, cash, XP, levels, bag items, shelf stock, prices, and milestones to your cloud account."
+            }),
+            guestProfile && guestShop && /* @__PURE__ */ jsxs14("div", {
+              className: "neu-card rounded-2xl p-3.5 text-xs space-y-1.5",
+              children: [
+                /* @__PURE__ */ jsx16("div", { className: "font-bold text-slate-800 dark:text-white", children: "Local Guest Save Summary" }),
+                /* @__PURE__ */ jsxs14("div", { className: "grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300", children: [
+                  /* @__PURE__ */ jsxs14("span", { children: ["Cash: ", /* @__PURE__ */ jsx16("strong", { className: "font-mono-num text-emerald-700 dark:text-emerald-400", children: formatCurrency(guestProfile.cash) })] }),
+                  /* @__PURE__ */ jsxs14("span", { children: ["Player: ", /* @__PURE__ */ jsxs14("strong", { className: "font-mono-num", children: ["Lv.", guestProfile.playerLevel, " (", guestProfile.xp, " XP)"] })] }),
+                  /* @__PURE__ */ jsxs14("span", { children: ["Shop: ", /* @__PURE__ */ jsxs14("strong", { className: "font-mono-num", children: ["Lv.", guestShop.shopLevel] })] }),
+                  /* @__PURE__ */ jsxs14("span", { children: ["Stock & Bag: ", /* @__PURE__ */ jsxs14("strong", { className: "font-mono-num", children: [guestUnits, " units"] })] })
+                ] })
+              ]
+            }),
+            /* @__PURE__ */ jsxs14("div", {
+              className: "rounded-2xl border border-emerald-300/70 dark:border-emerald-500/35 bg-emerald-50/80 dark:bg-emerald-950/45 p-3 text-xs text-emerald-900 dark:text-emerald-100",
+              children: "Safety guarantee: We check your cloud account first. Existing cloud progress will never be overwritten without your explicit choice, and your local backup stays safe until verified."
+            }),
+            !canAttemptAuth && /* @__PURE__ */ jsx16("div", {
+              role: "alert",
+              className: "rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/55 p-3 text-xs font-semibold text-amber-900 dark:text-amber-100",
+              children: !online ? "You are currently offline. Linking requires an internet connection — your Guest progress remains safely stored locally until you reconnect." : "Cloud login is unavailable right now. Your Guest progress remains safely stored locally."
+            }),
+            /* @__PURE__ */ jsxs14("div", {
+              className: "flex gap-2.5 pt-1",
+              children: [
+                /* @__PURE__ */ jsx16("button", {
+                  type: "button",
+                  "data-testid": "link-confirm-cancel-btn",
+                  onClick: onCancelStayGuest,
+                  className: "min-h-[44px] flex-1 rounded-xl border border-slate-300 dark:border-white/15 bg-white/80 dark:bg-slate-800/80 px-4 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer",
+                  children: "Stay in Guest"
+                }),
+                /* @__PURE__ */ jsx16("button", {
+                  type: "button",
+                  "data-testid": "link-confirm-proceed-btn",
+                  disabled: !canAttemptAuth,
+                  onClick: onProceedToAuth,
+                  className: "clay-btn min-h-[44px] flex-1 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-500 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer",
+                  children: "Confirm & Sign In"
+                })
+              ]
+            })
+          ]
+        }),
+        step === "inspecting" && /* @__PURE__ */ jsxs14("div", {
+          className: "py-8 text-center space-y-3",
+          children: [
+            /* @__PURE__ */ jsx16("div", { className: "mx-auto h-9 w-9 animate-spin rounded-full border-4 border-sky-500/20 border-t-sky-500" }),
+            /* @__PURE__ */ jsx16("div", { className: "text-sm font-bold text-slate-900 dark:text-white", children: "Inspecting your cloud account..." }),
+            /* @__PURE__ */ jsx16("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Reading cloud save metadata without modifying any progress." })
+          ]
+        }),
+        step === "conflict" && inspection && /* @__PURE__ */ jsxs14("div", {
+          "data-testid": "link-conflict-view",
+          className: "space-y-4",
+          children: [
+            /* @__PURE__ */ jsx16("div", {
+              role: "alert",
+              className: "rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/55 p-3 text-xs font-semibold text-amber-950 dark:text-amber-100",
+              children: migrationBlocked ? "This cloud account already has saved progress and previously completed a guest migration. You can load the existing cloud account or cancel and keep playing locally as Guest." : "This cloud account already has existing progress. Choose whether to keep your existing cloud progress or replace it with your local Guest save."
+            }),
+            /* @__PURE__ */ jsxs14("div", {
+              className: "grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs",
+              children: [
+                /* @__PURE__ */ jsxs14("div", {
+                  className: "neu-card rounded-2xl p-3.5 space-y-1.5 border border-sky-400/30",
+                  children: [
+                    /* @__PURE__ */ jsx16("div", { className: "font-bold text-sky-700 dark:text-sky-300", children: "Existing Cloud Save" }),
+                    /* @__PURE__ */ jsx16("div", { children: `Name: ${inspection.cloudProfile?.displayName ?? "Shopkeeper"}` }),
+                    /* @__PURE__ */ jsx16("div", { className: "font-mono-num", children: `Cash: ${formatCurrency(inspection.cloudProfile?.cash ?? 0)}` }),
+                    /* @__PURE__ */ jsx16("div", { className: "font-mono-num", children: `Player Lv.${inspection.cloudProfile?.playerLevel ?? 1} · Shop Lv.${inspection.cloudShop?.shopLevel ?? 1}` }),
+                    /* @__PURE__ */ jsx16("div", { className: "font-mono-num", children: `Total Sales: ${formatCurrency(inspection.cloudProfile?.totalSales ?? 0)} · ${cloudUnits} units` })
+                  ]
+                }),
+                /* @__PURE__ */ jsxs14("div", {
+                  className: "neu-card rounded-2xl p-3.5 space-y-1.5 border border-emerald-400/30",
+                  children: [
+                    /* @__PURE__ */ jsx16("div", { className: "font-bold text-emerald-700 dark:text-emerald-300", children: "Local Guest Save" }),
+                    /* @__PURE__ */ jsx16("div", { children: `Name: ${guestProfile?.displayName ?? "Guest Shopkeeper"}` }),
+                    /* @__PURE__ */ jsx16("div", { className: "font-mono-num", children: `Cash: ${formatCurrency(guestProfile?.cash ?? 0)}` }),
+                    /* @__PURE__ */ jsx16("div", { className: "font-mono-num", children: `Player Lv.${guestProfile?.playerLevel ?? 1} · Shop Lv.${guestShop?.shopLevel ?? 1}` }),
+                    /* @__PURE__ */ jsx16("div", { className: "font-mono-num", children: `Total Sales: ${formatCurrency(guestProfile?.totalSales ?? 0)} · ${guestUnits} units` })
+                  ]
+                })
+              ]
+            }),
+            /* @__PURE__ */ jsxs14("div", {
+              className: "space-y-2",
+              children: [
+                /* @__PURE__ */ jsx16("button", {
+                  type: "button",
+                  "data-testid": "link-keep-cloud-btn",
+                  onClick: onKeepCloud,
+                  className: "clay-btn min-h-[44px] w-full rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-sky-500 cursor-pointer",
+                  children: "Keep Existing Cloud Progress (Recommended)"
+                }),
+                !migrationBlocked && /* @__PURE__ */ jsx16("button", {
+                  type: "button",
+                  "data-testid": "link-transfer-guest-btn",
+                  onClick: onOverwriteCloudWithGuest,
+                  className: "min-h-[44px] w-full rounded-xl border border-amber-400/60 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-500/25 cursor-pointer",
+                  children: "Transfer Guest Progress to Cloud (Replace Cloud Save)"
+                }),
+                /* @__PURE__ */ jsx16("button", {
+                  type: "button",
+                  "data-testid": "link-cancel-conflict-btn",
+                  onClick: onCancelStayGuest,
+                  className: "min-h-[42px] w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white/75 dark:bg-slate-800/75 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer",
+                  children: "Cancel & Stay in Guest Mode"
+                })
+              ]
+            })
+          ]
+        }),
+        step === "transferring" && /* @__PURE__ */ jsxs14("div", {
+          className: "py-8 text-center space-y-3",
+          children: [
+            /* @__PURE__ */ jsx16("div", { className: "mx-auto h-9 w-9 animate-spin rounded-full border-4 border-emerald-500/20 border-t-emerald-500" }),
+            /* @__PURE__ */ jsx16("div", { className: "text-sm font-bold text-slate-900 dark:text-white", children: "Transferring & verifying cloud save..." }),
+            /* @__PURE__ */ jsx16("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Writing your profile, shop, and leaderboard atomically and verifying server readback." })
+          ]
+        }),
+        step === "done" && /* @__PURE__ */ jsxs14("div", {
+          "data-testid": "link-done-view",
+          className: "space-y-4 text-center",
+          children: [
+            /* @__PURE__ */ jsx16("div", { className: "text-base font-extrabold text-emerald-700 dark:text-emerald-400", children: "Account Linked & Verified!" }),
+            /* @__PURE__ */ jsx16("p", { className: "text-xs text-slate-600 dark:text-slate-300", children: errorMessage || "Your Guest progress is now verified in Firestore and synced with your cloud account." }),
+            /* @__PURE__ */ jsx16("button", {
+              type: "button",
+              "data-testid": "link-done-continue-btn",
+              onClick: onFinishToGame,
+              className: "clay-btn min-h-[44px] w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer",
+              children: "Continue Playing"
+            })
+          ]
+        }),
+        step === "error" && /* @__PURE__ */ jsxs14("div", {
+          "data-testid": "link-error-view",
+          className: "space-y-4",
+          children: [
+            /* @__PURE__ */ jsx16("div", {
+              role: "alert",
+              className: "rounded-2xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/55 p-3.5 text-xs font-semibold text-rose-900 dark:text-rose-100",
+              children: errorMessage || "Could not complete account linking. Your local Guest progress was preserved untouched."
+            }),
+            /* @__PURE__ */ jsx16("button", {
+              type: "button",
+              "data-testid": "link-error-back-btn",
+              onClick: onCancelStayGuest,
+              className: "clay-btn min-h-[44px] w-full rounded-xl bg-slate-900 dark:bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white cursor-pointer",
+              children: "Return to Guest Mode (Local Save Intact)"
+            })
+          ]
+        })
+      ]
+    })
+  });
 }
 
 // src/ui/ShopModal.tsx
@@ -15055,7 +15930,7 @@ function ShopModal({
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsx17("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: isPreviewMode ? "Preview mode updates the 3D storefront sign locally." : "Updates your 3D storefront sign and global leaderboard record." })
+              /* @__PURE__ */ jsx17("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: isPreviewMode ? "Offline Guest mode updates your 3D storefront sign and saves locally on this device." : "Updates your 3D storefront sign and global leaderboard record." })
             ] })
           ] })
         ] })
@@ -15393,6 +16268,33 @@ function formatSessionErrorMessage(err) {
   }
   return raw || "Could not load your Sunvale account. Please retry.";
 }
+var PENDING_GUEST_LINK_SS_KEY = "sunvale_pending_guest_link_v1";
+function readPendingGuestLinkStorage() {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return null;
+    const raw = window.sessionStorage.getItem(PENDING_GUEST_LINK_SS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !isGuestUid(parsed.guestId)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function writePendingGuestLinkStorage(value) {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return;
+    if (!value) {
+      window.sessionStorage.removeItem(PENDING_GUEST_LINK_SS_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(PENDING_GUEST_LINK_SS_KEY, JSON.stringify({
+      guestId: value.guestId,
+      idempotencyKey: value.idempotencyKey
+    }));
+  } catch {
+  }
+}
 function App() {
   const [authReady, setAuthReady] = useState11(false);
   const [authLoading, setAuthLoading] = useState11(false);
@@ -15406,6 +16308,14 @@ function App() {
   const [enteringWorld, setEnteringWorld] = useState11(false);
   const [screenState, setScreenState] = useState11("title");
   const isPreviewMode = false;
+  const [sessionMode, setSessionMode] = useState11("none");
+  const [guestId, setGuestId] = useState11(null);
+  const [guestSummary, setGuestSummary] = useState11(null);
+  const [authLinkMode, setAuthLinkMode] = useState11(false);
+  const [linkModalStep, setLinkModalStep] = useState11(null);
+  const [linkInspection, setLinkInspection] = useState11(null);
+  const [linkErrorMessage, setLinkErrorMessage] = useState11("");
+  const [linkGuestPreview, setLinkGuestPreview] = useState11(null);
   const [isOfflineSession, setIsOfflineSession] = useState11(false);
   const [menuOpen, setMenuOpen] = useState11(false);
   const [activeRoom, setActiveRoom] = useState11(null);
@@ -15544,6 +16454,7 @@ function App() {
     }
   });
   const effectiveScreenState = menuOpen ? "title" : screenState;
+  const isGuestSession = sessionMode === "guest";
   const engineRef = useRef3(null);
   const firebaseUserRef = useRef3(null);
   const hasShownInitialAuthRef = useRef3(false);
@@ -15552,13 +16463,20 @@ function App() {
   const profileRef = useRef3(null);
   const shopRef = useRef3(null);
   const marketStockRef = useRef3(marketStock);
+  const settingsRef = useRef3(settings);
   const screenStateRef = useRef3(effectiveScreenState);
   const activeModalRef = useRef3(activeModal);
+  const sessionModeRef = useRef3(sessionMode);
+  const guestIdRef = useRef3(guestId);
+  const pendingGuestLinkRef = useRef3(null);
   profileRef.current = profile;
   shopRef.current = shop;
   marketStockRef.current = marketStock;
+  settingsRef.current = settings;
   screenStateRef.current = effectiveScreenState;
   activeModalRef.current = activeModal;
+  sessionModeRef.current = sessionMode;
+  guestIdRef.current = guestId;
   const applyProfileState = useCallback((next) => {
     profileRef.current = next;
     setProfile(next);
@@ -15567,13 +16485,44 @@ function App() {
     shopRef.current = next;
     setShop(next);
   }, []);
+  const refreshGuestSummary = useCallback(async () => {
+    try {
+      const summary = await peekExistingGuestSummary();
+      setGuestSummary(summary);
+      return summary;
+    } catch {
+      setGuestSummary(null);
+      return null;
+    }
+  }, []);
   const refreshCachedAndQueue = useCallback(async (uid) => {
+    if (uid && isGuestUid(uid)) {
+      setPendingSyncCount(0);
+      return;
+    }
     const [lastSnap, queue] = await Promise.all([
       loadLastCachedAccount(),
       uid ? getPendingOfflineQueue(uid) : Promise.resolve([])
     ]);
     setCachedAccount(lastSnap);
     setPendingSyncCount(queue.length);
+  }, []);
+  const persistGuestNow = useCallback(async (overrideProfile, overrideShop, overrideStock) => {
+    const p = overrideProfile ?? profileRef.current;
+    const s = overrideShop ?? shopRef.current;
+    const gid = guestIdRef.current ?? (p && isGuestUid(p.uid) ? p.uid : null);
+    if (!p || !s || !gid || !isGuestUid(gid)) return null;
+    const snap = await saveLocalGuestSnapshot({
+      guestId: gid,
+      profile: p,
+      shop: s,
+      marketStock: overrideStock ?? marketStockRef.current,
+      marketStockDayKey: getTodayDayKey(),
+      settings: settingsRef.current,
+      activeGuestSession: true
+    });
+    setSaveStatus("local");
+    return snap;
   }, []);
   useEffect6(() => {
     document.body.dataset.state = effectiveScreenState;
@@ -15586,6 +16535,7 @@ function App() {
   }, [settings]);
   useEffect6(() => {
     void refreshCachedAndQueue();
+    void refreshGuestSummary();
     void saveWorldMetadataSnapshot({
       id: "sunvale_v3",
       cityVersion: 3,
@@ -15599,12 +16549,43 @@ function App() {
         window.clearTimeout(notificationTimerRef.current);
       }
     };
-  }, [refreshCachedAndQueue]);
+  }, [refreshCachedAndQueue, refreshGuestSummary]);
+  useEffect6(() => {
+    if (sessionMode !== "guest") return;
+    const timer = window.setInterval(() => {
+      if (sessionModeRef.current === "guest" && profileRef.current && shopRef.current) {
+        void persistGuestNow();
+      }
+    }, 12e3);
+    const flushGuest = () => {
+      if (sessionModeRef.current === "guest" && profileRef.current && shopRef.current) {
+        void persistGuestNow();
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        flushGuest();
+      }
+    };
+    window.addEventListener("pagehide", flushGuest);
+    window.addEventListener("beforeunload", flushGuest);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", flushGuest);
+      window.removeEventListener("beforeunload", flushGuest);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [sessionMode, persistGuestNow]);
   useEffect6(() => {
     const handleOnline = () => {
       setIsBrowserOnline(true);
+      if (sessionModeRef.current === "guest") {
+        setSaveStatus("local");
+        return;
+      }
       const user = auth?.currentUser ?? firebaseUserRef.current;
-      if (user && !user.isAnonymous && !isPreviewMode) {
+      if (user && !user.isAnonymous && !isGuestUid(user.uid) && !isPreviewMode) {
         setIsSyncingQueue(true);
         setSaveStatus("syncing");
         void syncOfflineQueueToFirestore({
@@ -15627,6 +16608,13 @@ function App() {
     };
     const handleOffline = () => {
       setIsBrowserOnline(false);
+      if (sessionModeRef.current === "guest") {
+        setSaveStatus("local");
+        if (profileRef.current) {
+          setAccountNotice("Offline now — Guest Mode continues saving locally on this device.");
+        }
+        return;
+      }
       if (profileRef.current && !isPreviewMode) {
         setSaveStatus("offline");
         setAccountNotice("Connection lost — offline mode active. Gameplay changes queue locally until back online.");
@@ -15644,7 +16632,7 @@ function App() {
       if (!auth?.currentUser || firebaseUser.uid !== auth.currentUser.uid || firebaseUser.isAnonymous) {
         return;
       }
-      const sameActiveSession = profileRef.current?.uid === firebaseUser.uid;
+      const sameActiveSession = sessionModeRef.current === "cloud" && profileRef.current?.uid === firebaseUser.uid;
       setAuthReasonNotice("");
       setSessionLoadError("");
       setAuthLoading(true);
@@ -15665,6 +16653,10 @@ function App() {
             currentMarketStock: restoredStock
           });
           clearPendingDisplayName(firebaseUser.uid);
+          setSessionMode("cloud");
+          sessionModeRef.current = "cloud";
+          setGuestId(null);
+          guestIdRef.current = null;
           applyProfileState(syncRes.profile);
           applyShopState(syncRes.shop);
           setMarketStock(restoredStock);
@@ -15678,6 +16670,10 @@ function App() {
           if (!cachedSnap) {
             throw new Error("Offline connection detected. Connect to the internet once on this device to load your Sunvale account.");
           }
+          setSessionMode("cloud");
+          sessionModeRef.current = "cloud";
+          setGuestId(null);
+          guestIdRef.current = null;
           applyProfileState(cachedSnap.profile);
           applyShopState(cachedSnap.shop);
           setMarketStock(restoredStock);
@@ -15697,6 +16693,10 @@ function App() {
         const rawFallback = await loadCachedAccountByUid(firebaseUser.uid);
         const fallback = rawFallback && rawFallback.uid === firebaseUser.uid && rawFallback.profile?.uid === firebaseUser.uid && rawFallback.shop?.ownerUid === firebaseUser.uid ? rawFallback : null;
         if (fallback && isOfflineOrNetworkError(err)) {
+          setSessionMode("cloud");
+          sessionModeRef.current = "cloud";
+          setGuestId(null);
+          guestIdRef.current = null;
           applyProfileState(fallback.profile);
           applyShopState(fallback.shop);
           setMarketStock(resolveCachedMarketStock(fallback));
@@ -15710,6 +16710,8 @@ function App() {
           setMenuOpen((prev) => sameActiveSession ? prev : true);
           setScreenState((prev) => prev === "paused" ? "paused" : "playing");
         } else {
+          setSessionMode("none");
+          sessionModeRef.current = "none";
           applyProfileState(null);
           applyShopState(null);
           setIsOfflineSession(false);
@@ -15726,6 +16728,303 @@ function App() {
     },
     [applyProfileState, applyShopState, refreshCachedAndQueue]
   );
+  const activateGuestSession = useCallback(async (loaded, noticeText = null) => {
+    const { meta, snapshot } = loaded;
+    const restoredStock = snapshot.marketStockDayKey === getTodayDayKey() && snapshot.marketStock ? snapshot.marketStock : createInitialMarketStock();
+    if (snapshot.settings) {
+      const cleanSettings = saveGameSettings(snapshot.settings);
+      setSettings(cleanSettings);
+      soundEngine.unlockAndSync(cleanSettings);
+    }
+    setSessionMode("guest");
+    sessionModeRef.current = "guest";
+    setGuestId(meta.guestId);
+    guestIdRef.current = meta.guestId;
+    setIsOfflineSession(false);
+    setPendingSyncCount(0);
+    setSaveStatus("local");
+    setSessionLoadError("");
+    setAuthError(null);
+    setAuthReasonNotice("");
+    setAuthLinkMode(false);
+    setActiveRoom(null);
+    setCart([]);
+    applyProfileState(snapshot.profile);
+    applyShopState(snapshot.shop);
+    setMarketStock(restoredStock);
+    awardedLocalRef.current = new Set(snapshot.profile.claimedMilestones);
+    setAuthModalOpen(false);
+    setMenuOpen(true);
+    setScreenState("playing");
+    setAuthReady(true);
+    if (noticeText) {
+      setAccountNotice(noticeText);
+    } else {
+      setAccountNotice(null);
+    }
+    await refreshGuestSummary();
+  }, [applyProfileState, applyShopState, refreshGuestSummary]);
+  const handleContinueAsGuest = useCallback(async () => {
+    soundEngine.unlockAndSync(settingsRef.current);
+    soundEngine.playUiClick();
+    setAuthLoading(true);
+    setAuthError(null);
+    setSessionLoadError("");
+    try {
+      const loaded = await loadOrInitializeGuestSave({ allowFreshIfLinked: true, activate: true });
+      await activateGuestSession(
+        loaded,
+        loaded.isNewGuest ? "Offline Guest Mode active — progress saves automatically on this device." : "Resumed your local Guest save on this device."
+      );
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Could not initialize local Guest save.");
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [activateGuestSession]);
+  const performVerifiedGuestTransfer = useCallback(
+    async (firebaseUser, pending, allowOverwriteExistingCloud) => {
+      setLinkModalStep("transferring");
+      setLinkErrorMessage("");
+      try {
+        await saveGuestLinkBackup({
+          guestId: pending.guestId,
+          targetUid: firebaseUser.uid,
+          idempotencyKey: pending.idempotencyKey,
+          snapshot: pending.snapshot
+        });
+        const transferResult = await executeAtomicGuestToCloudTransfer({
+          firebaseUser,
+          guestSnapshot: pending.snapshot,
+          idempotencyKey: pending.idempotencyKey,
+          allowOverwriteExistingCloud
+        });
+        await markGuestLinkVerified({
+          guestId: pending.guestId,
+          targetUid: firebaseUser.uid,
+          idempotencyKey: pending.idempotencyKey
+        });
+        clearPendingDisplayName(firebaseUser.uid);
+        pendingGuestLinkRef.current = null;
+        writePendingGuestLinkStorage(null);
+        setAuthLinkMode(false);
+        setSessionMode("cloud");
+        sessionModeRef.current = "cloud";
+        setGuestId(null);
+        guestIdRef.current = null;
+        setIsOfflineSession(false);
+        setPendingSyncCount(0);
+        applyProfileState(transferResult.profile);
+        applyShopState(transferResult.shop);
+        awardedLocalRef.current = new Set(transferResult.profile.claimedMilestones);
+        await saveLocalAccountSnapshot({
+          profile: transferResult.profile,
+          shop: transferResult.shop,
+          marketStock: marketStockRef.current,
+          marketStockDayKey: getTodayDayKey(),
+          settings: settingsRef.current,
+          syncedWithCloud: true
+        });
+        setSaveStatus("synced");
+        setAccountNotice("Guest progress verified and linked to your cloud account!");
+        setMenuOpen(true);
+        setScreenState("playing");
+        setAuthModalOpen(false);
+        setAuthReady(true);
+        setLinkModalStep("done");
+        await refreshCachedAndQueue(firebaseUser.uid);
+        await refreshGuestSummary();
+      } catch (err) {
+        if (err instanceof Error && err.message === "CLOUD_PROGRESS_EXISTS") {
+          try {
+            const freshInspection = await inspectCloudAccountForLinking(firebaseUser);
+            setLinkInspection(freshInspection);
+            setLinkModalStep("conflict");
+            return;
+          } catch {
+          }
+        }
+        if (err instanceof Error && err.message === "ALREADY_LINKED_SAME_GUEST") {
+          await markGuestLinkVerified({
+            guestId: pending.guestId,
+            targetUid: firebaseUser.uid,
+            idempotencyKey: pending.idempotencyKey
+          });
+          pendingGuestLinkRef.current = null;
+          writePendingGuestLinkStorage(null);
+          setAuthLinkMode(false);
+          await hydrateSignedInSession(firebaseUser);
+          setLinkModalStep("done");
+          return;
+        }
+        setLinkErrorMessage(formatSessionErrorMessage(err));
+        setLinkModalStep("error");
+      }
+    },
+    [applyProfileState, applyShopState, hydrateSignedInSession, refreshCachedAndQueue, refreshGuestSummary]
+  );
+  const handleSignedInForGuestLinking = useCallback(
+    async (firebaseUser, pendingMeta) => {
+      setAuthModalOpen(false);
+      setAuthLinkMode(false);
+      setAuthLoading(false);
+      setLinkErrorMessage("");
+      setLinkModalStep("inspecting");
+      setAuthReady(true);
+      try {
+        let guestSnapshot = pendingMeta.snapshot ?? null;
+        if (!guestSnapshot || !isGuestUid(guestSnapshot.uid)) {
+          guestSnapshot = await loadCachedAccountByUid(pendingMeta.guestId);
+        }
+        if (!guestSnapshot) {
+          const loaded = await loadOrInitializeGuestSave({ activate: false });
+          guestSnapshot = loaded.snapshot;
+        }
+        const resolvedPending = {
+          guestId: guestSnapshot.uid,
+          idempotencyKey: pendingMeta.idempotencyKey || generateGuestLinkIdempotencyKey(guestSnapshot.uid),
+          snapshot: guestSnapshot
+        };
+        pendingGuestLinkRef.current = resolvedPending;
+        writePendingGuestLinkStorage(resolvedPending);
+        setLinkGuestPreview({ profile: guestSnapshot.profile, shop: guestSnapshot.shop });
+        if (!profileRef.current || !shopRef.current) {
+          setSessionMode("guest");
+          sessionModeRef.current = "guest";
+          setGuestId(resolvedPending.guestId);
+          guestIdRef.current = resolvedPending.guestId;
+          applyProfileState(guestSnapshot.profile);
+          applyShopState(guestSnapshot.shop);
+        }
+        const inspection = await inspectCloudAccountForLinking(firebaseUser);
+        setLinkInspection(inspection);
+        if (inspection.migrationExists && inspection.migrationData?.guestId === resolvedPending.guestId) {
+          await markGuestLinkVerified({
+            guestId: resolvedPending.guestId,
+            targetUid: firebaseUser.uid,
+            idempotencyKey: typeof inspection.migrationData?.idempotencyKey === "string" ? inspection.migrationData.idempotencyKey : resolvedPending.idempotencyKey
+          });
+          pendingGuestLinkRef.current = null;
+          writePendingGuestLinkStorage(null);
+          await hydrateSignedInSession(firebaseUser);
+          setLinkModalStep("done");
+          return;
+        }
+        if (inspection.hasCloudSave || inspection.migrationExists) {
+          setLinkModalStep("conflict");
+          return;
+        }
+        await performVerifiedGuestTransfer(firebaseUser, resolvedPending, false);
+      } catch (err) {
+        setLinkErrorMessage(formatSessionErrorMessage(err));
+        setLinkModalStep("error");
+      }
+    },
+    [applyProfileState, applyShopState, hydrateSignedInSession, performVerifiedGuestTransfer]
+  );
+  const handleOpenLinkGuestFlow = useCallback(async () => {
+    soundEngine.playUiClick();
+    if (sessionModeRef.current !== "guest" || !profileRef.current || !shopRef.current) return;
+    const snap = await persistGuestNow();
+    if (snap) {
+      setLinkGuestPreview({ profile: snap.profile, shop: snap.shop });
+    } else {
+      setLinkGuestPreview({ profile: profileRef.current, shop: shopRef.current });
+    }
+    setActiveModal(null);
+    setLinkErrorMessage("");
+    setLinkInspection(null);
+    setLinkModalStep("confirm");
+  }, [persistGuestNow]);
+  const handleProceedLinkToAuth = useCallback(async () => {
+    soundEngine.playUiClick();
+    if (!isBrowserOnline || !app) {
+      setLinkErrorMessage(
+        !isBrowserOnline ? "Linking requires an active internet connection. Your Guest save stays safely stored locally." : "Firebase authentication is unavailable right now. Your Guest save stays safely stored locally."
+      );
+      setLinkModalStep("error");
+      return;
+    }
+    const snap = await persistGuestNow();
+    const gid = guestIdRef.current ?? profileRef.current?.uid;
+    if (!snap || !gid || !isGuestUid(gid)) {
+      setLinkErrorMessage("Could not snapshot your local Guest save before sign-in.");
+      setLinkModalStep("error");
+      return;
+    }
+    const pending = {
+      guestId: gid,
+      idempotencyKey: generateGuestLinkIdempotencyKey(gid),
+      snapshot: snap
+    };
+    pendingGuestLinkRef.current = pending;
+    writePendingGuestLinkStorage(pending);
+    setLinkGuestPreview({ profile: snap.profile, shop: snap.shop });
+    setLinkModalStep(null);
+    setAuthLinkMode(true);
+    setAuthError(null);
+    setSessionLoadError("");
+    setAuthInitialMode("login");
+    setAuthReasonNotice("Sign in with Google or create an Email & Password account to safely check & link your local Guest progress.");
+    setAuthModalOpen(true);
+  }, [isBrowserOnline, persistGuestNow]);
+  const handleKeepCloudOnConflict = useCallback(async () => {
+    soundEngine.playUiClick();
+    const activeUser = auth?.currentUser ?? firebaseUserRef.current;
+    if (!activeUser || activeUser.isAnonymous) {
+      setLinkErrorMessage("Cloud account session expired. Please sign in again.");
+      setLinkModalStep("error");
+      return;
+    }
+    await setGuestSessionActiveFlag(false);
+    pendingGuestLinkRef.current = null;
+    writePendingGuestLinkStorage(null);
+    setAuthLinkMode(false);
+    setLinkModalStep(null);
+    setLinkInspection(null);
+    setLinkGuestPreview(null);
+    await hydrateSignedInSession(activeUser);
+    setAccountNotice("Loaded your existing cloud account. Your local Guest backup was kept safely on this device.");
+  }, [hydrateSignedInSession]);
+  const handleOverwriteCloudWithGuest = useCallback(async () => {
+    soundEngine.playUiClick();
+    const activeUser = auth?.currentUser ?? firebaseUserRef.current;
+    const pending = pendingGuestLinkRef.current;
+    if (!activeUser || activeUser.isAnonymous || !pending) {
+      setLinkErrorMessage("Missing signed-in user or local Guest snapshot for transfer.");
+      setLinkModalStep("error");
+      return;
+    }
+    await performVerifiedGuestTransfer(activeUser, pending, true);
+  }, [performVerifiedGuestTransfer]);
+  const handleCancelLinkStayGuest = useCallback(async () => {
+    soundEngine.playUiClick();
+    pendingGuestLinkRef.current = null;
+    writePendingGuestLinkStorage(null);
+    setAuthLinkMode(false);
+    setAuthModalOpen(false);
+    setLinkModalStep(null);
+    setLinkInspection(null);
+    setLinkErrorMessage("");
+    setLinkGuestPreview(null);
+    if (auth?.currentUser) {
+      try {
+        await signOutPlayer();
+      } catch {
+      }
+    }
+    const loaded = await loadOrInitializeGuestSave({ allowFreshIfLinked: false, activate: true });
+    await activateGuestSession(loaded, "Returned to offline Guest Mode. All local progress preserved.");
+  }, [activateGuestSession]);
+  const handleFinishLinkToGame = useCallback(() => {
+    soundEngine.playUiClick();
+    setLinkModalStep(null);
+    setLinkInspection(null);
+    setLinkErrorMessage("");
+    setLinkGuestPreview(null);
+    setMenuOpen(true);
+    setScreenState("playing");
+  }, []);
   useEffect6(() => {
     void consumeGoogleRedirectResult().then((redirectRes) => {
       if (redirectRes?.error) {
@@ -15738,9 +17037,32 @@ function App() {
       firebaseUserRef.current = activeUser;
       if (activeUser && !activeUser.isAnonymous) {
         hasShownInitialAuthRef.current = true;
+        const pending = pendingGuestLinkRef.current ?? readPendingGuestLinkStorage();
+        if (pending && isGuestUid(pending.guestId)) {
+          await handleSignedInForGuestLinking(activeUser, pending);
+          return;
+        }
         await hydrateSignedInSession(activeUser);
         return;
       }
+      if (pendingGuestLinkRef.current) {
+        setAuthReady(true);
+        return;
+      }
+      const existingGuestMeta = await loadGuestSessionMeta();
+      if (existingGuestMeta && existingGuestMeta.activeGuestSession && !existingGuestMeta.linkedToUid) {
+        try {
+          const loaded = await loadOrInitializeGuestSave({ allowFreshIfLinked: false, activate: true });
+          hasShownInitialAuthRef.current = true;
+          await activateGuestSession(loaded, null);
+          return;
+        } catch {
+        }
+      }
+      setSessionMode("none");
+      sessionModeRef.current = "none";
+      setGuestId(null);
+      guestIdRef.current = null;
       applyProfileState(null);
       applyShopState(null);
       setCart([]);
@@ -15755,14 +17077,22 @@ function App() {
       setScreenState("title");
       setAccountNotice(null);
       setAuthReasonNotice("");
-      await refreshCachedAndQueue();
+      await Promise.all([refreshCachedAndQueue(), refreshGuestSummary()]);
       hasShownInitialAuthRef.current = true;
       setAuthInitialMode("login");
       setAuthModalOpen(true);
       setAuthReady(true);
     });
     return unsubscribe;
-  }, [applyProfileState, applyShopState, hydrateSignedInSession, refreshCachedAndQueue]);
+  }, [
+    activateGuestSession,
+    applyProfileState,
+    applyShopState,
+    handleSignedInForGuestLinking,
+    hydrateSignedInSession,
+    refreshCachedAndQueue,
+    refreshGuestSummary
+  ]);
   useEffect6(() => {
     const unlock = () => soundEngine.unlockAndSync(settings);
     window.addEventListener("pointerdown", unlock, { once: true });
@@ -15784,15 +17114,21 @@ function App() {
   const persistLocalOfflineState = useCallback(
     async (nextProfile, nextShop, nextStock) => {
       if (isPreviewMode) return;
+      if (sessionModeRef.current === "guest" || isGuestUid(nextProfile.uid)) {
+        await persistGuestNow(nextProfile, nextShop, nextStock);
+        return;
+      }
       await saveLocalAccountSnapshot({
         profile: nextProfile,
         shop: nextShop,
         marketStock: nextStock ?? marketStockRef.current,
+        marketStockDayKey: getTodayDayKey(),
+        settings: settingsRef.current,
         syncedWithCloud: false
       });
       await refreshCachedAndQueue(nextProfile.uid);
     },
-    [isPreviewMode, refreshCachedAndQueue]
+    [isPreviewMode, persistGuestNow, refreshCachedAndQueue]
   );
   const grantMilestone = useCallback(
     async (milestoneId) => {
@@ -15803,7 +17139,8 @@ function App() {
         return;
       }
       awardedLocalRef.current.add(milestoneId);
-      const applyLocally = async (enqueueOffline) => {
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      const applyLocally = async (enqueueOffline, persistLocally) => {
         const latest = profileRef.current ?? currentProfile;
         const latestShop = shopRef.current ?? currentShop;
         const res = applyGameplayMilestone({
@@ -15821,7 +17158,7 @@ function App() {
           claimedMilestones: res.claimedMilestones
         };
         applyProfileState(nextProfile);
-        if (enqueueOffline) {
+        if (enqueueOffline && !isGuestFlow) {
           await enqueueOfflineTransaction({
             txId: `ms_${Date.now().toString(36)}_${milestoneId}`,
             kind: "milestone_xp",
@@ -15829,6 +17166,8 @@ function App() {
             createdAtMs: Date.now(),
             milestoneId
           });
+        }
+        if (persistLocally) {
           await persistLocalOfflineState(nextProfile, latestShop);
         }
         if (res.leveledUp) soundEngine.playLevelUp();
@@ -15842,12 +17181,17 @@ function App() {
         });
       };
       if (isPreviewMode) {
-        await applyLocally(false);
+        await applyLocally(false, false);
+        return;
+      }
+      if (isGuestFlow) {
+        setSaveStatus("local");
+        await applyLocally(false, true);
         return;
       }
       if (isOfflineSession || !isBrowserOnline) {
         setSaveStatus("offline");
-        await applyLocally(true);
+        await applyLocally(true, true);
         return;
       }
       try {
@@ -15890,7 +17234,7 @@ function App() {
         }
       } catch {
         setSaveStatus("offline");
-        await applyLocally(true);
+        await applyLocally(true, true);
       }
     },
     [
@@ -15922,6 +17266,7 @@ function App() {
       soundEngine.unlockAndSync(settings);
       soundEngine.playUiClick();
       setAuthError(null);
+      setAuthLinkMode(false);
       setAuthInitialMode(mode);
       setAuthReasonNotice(reason);
       setPendingMenuNav(nextMenu);
@@ -15955,6 +17300,15 @@ function App() {
         leavingRoomRef.current = false;
       });
     }
+    if (sessionModeRef.current === "guest" && profileRef.current && shopRef.current) {
+      await persistGuestNow();
+      await setGuestSessionActiveFlag(false);
+    }
+    pendingGuestLinkRef.current = null;
+    writePendingGuestLinkStorage(null);
+    setAuthLinkMode(false);
+    setLinkModalStep(null);
+    setLinkInspection(null);
     setActiveModal(null);
     setCart([]);
     setMarketStock(createInitialMarketStock());
@@ -15962,16 +17316,25 @@ function App() {
     setPendingMenuNav(null);
     setSessionLoadError("");
     setAuthReasonNotice("");
+    setSessionMode("none");
+    sessionModeRef.current = "none";
+    setGuestId(null);
+    guestIdRef.current = null;
     applyProfileState(null);
     applyShopState(null);
     setMenuOpen(false);
     setScreenState("title");
     await signOutPlayer();
+    await refreshGuestSummary();
     setAuthInitialMode("login");
     setAuthModalOpen(true);
-  }, [activeRoom, applyProfileState, applyShopState]);
+  }, [activeRoom, applyProfileState, applyShopState, persistGuestNow, refreshGuestSummary]);
   const launchGameplay = useCallback(
     (roomIdToEnter = null) => {
+      if (roomIdToEnter && sessionModeRef.current === "guest") {
+        setAccountNotice("Multiplayer rooms require a signed-in cloud account and internet connection.");
+        return;
+      }
       soundEngine.unlockAndSync(settings);
       soundEngine.playUiClick();
       setEnteringWorld(true);
@@ -16069,6 +17432,19 @@ function App() {
       const currentProfile = profileRef.current;
       const currentShop = shopRef.current;
       if (!currentProfile || !currentShop) return;
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      if (isGuestFlow) {
+        const nextProfile2 = {
+          ...currentProfile,
+          displayName: sanitizeDisplayName(updates.displayName ?? currentProfile.displayName),
+          photoURL: sanitizePhotoUrl(updates.photoURL ?? currentProfile.photoURL),
+          avatarPreset: sanitizeAvatarPreset(updates.avatarPreset ?? currentProfile.avatarPreset)
+        };
+        applyProfileState(nextProfile2);
+        await persistLocalOfflineState(nextProfile2, currentShop);
+        void grantMilestone("customize_profile");
+        return;
+      }
       if (isPreviewMode || isOfflineSession || !isBrowserOnline) {
         const nextProfile2 = { ...currentProfile, ...updates };
         applyProfileState(nextProfile2);
@@ -16119,6 +17495,14 @@ function App() {
       const currentProfile = profileRef.current;
       if (!currentShop || !currentProfile) return;
       const cleanName = sanitizeShopName(newName, currentProfile.displayName);
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      if (isGuestFlow) {
+        const nextShop2 = { ...currentShop, shopName: cleanName };
+        applyShopState(nextShop2);
+        await persistLocalOfflineState(currentProfile, nextShop2);
+        void grantMilestone("customize_shop_sign");
+        return;
+      }
       if (isPreviewMode || isOfflineSession || !isBrowserOnline) {
         const nextShop2 = { ...currentShop, shopName: cleanName };
         applyShopState(nextShop2);
@@ -16168,7 +17552,8 @@ function App() {
         throw new Error("Player session is not active.");
       }
       const idempotencyKey = generateCheckoutIdempotencyKey();
-      const useOfflineFlow = isPreviewMode || isOfflineSession || !isBrowserOnline;
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      const useOfflineFlow = isGuestFlow || isPreviewMode || isOfflineSession || !isBrowserOnline;
       const stockSnapshot = marketStockRef.current;
       if (!useOfflineFlow) {
         const serverCheck = await validateCheckoutOnServer({
@@ -16215,7 +17600,9 @@ function App() {
           );
         }
         applyProfileState(nextProfile);
-        if (!isPreviewMode) {
+        if (isGuestFlow) {
+          await persistLocalOfflineState(nextProfile, currentShop, nextStockSnapshot);
+        } else if (!isPreviewMode) {
           setSaveStatus("offline");
           await enqueueOfflineTransaction({
             txId: idempotencyKey,
@@ -16284,7 +17671,8 @@ function App() {
       const currentProfile = profileRef.current;
       const currentShop = shopRef.current;
       if (!currentProfile || !currentShop) return;
-      if (isPreviewMode || isOfflineSession || !isBrowserOnline) {
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      if (isGuestFlow || isPreviewMode || isOfflineSession || !isBrowserOnline) {
         const res = transferBagToStorage({
           bag: currentProfile.bag,
           storage: currentShop.storage,
@@ -16298,7 +17686,9 @@ function App() {
         const nextShop = { ...currentShop, storage: res.nextStorage };
         applyProfileState(nextProfile);
         applyShopState(nextShop);
-        if (!isPreviewMode) {
+        if (isGuestFlow) {
+          await persistLocalOfflineState(nextProfile, nextShop);
+        } else if (!isPreviewMode) {
           setSaveStatus("offline");
           await enqueueOfflineTransaction({
             txId: generateCheckoutIdempotencyKey(),
@@ -16352,10 +17742,13 @@ function App() {
         (f) => f.slots.some((s) => s.productId && s.quantity > 0)
       );
       const layoutAdvanced = next.layoutVersion > currentShop.layoutVersion;
-      if (isPreviewMode || isOfflineSession || !isBrowserOnline) {
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      if (isGuestFlow || isPreviewMode || isOfflineSession || !isBrowserOnline) {
         const nextShop = { ...currentShop, ...next };
         applyShopState(nextShop);
-        if (!isPreviewMode) {
+        if (isGuestFlow) {
+          await persistLocalOfflineState(currentProfile, nextShop);
+        } else if (!isPreviewMode) {
           setSaveStatus("offline");
           await enqueueOfflineTransaction({
             txId: generateCheckoutIdempotencyKey(),
@@ -16410,7 +17803,8 @@ function App() {
     const currentShop = shopRef.current;
     if (!currentProfile || !currentShop) return;
     const txId = generateCheckoutIdempotencyKey();
-    if (isPreviewMode || isOfflineSession || !isBrowserOnline) {
+    const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+    if (isGuestFlow || isPreviewMode || isOfflineSession || !isBrowserOnline) {
       const res = applyShopUpgrade({
         profile: currentProfile,
         shop: currentShop,
@@ -16422,7 +17816,9 @@ function App() {
       }
       applyProfileState(res.nextProfile);
       applyShopState(res.nextShop);
-      if (!isPreviewMode) {
+      if (isGuestFlow) {
+        await persistLocalOfflineState(res.nextProfile, res.nextShop);
+      } else if (!isPreviewMode) {
         setSaveStatus("offline");
         await enqueueOfflineTransaction({
           txId,
@@ -16524,10 +17920,11 @@ function App() {
         engineRef.current?.notifySaleFailed(request.txId);
         return;
       }
-      const completeSaleLocally = async (enqueueOffline) => {
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      const completeSaleLocally = async (enqueueOffline, persistLocally) => {
         applyProfileState(sim.nextProfile);
         applyShopState(sim.nextShop);
-        if (enqueueOffline) {
+        if (enqueueOffline && !isGuestFlow) {
           setSaveStatus("offline");
           await enqueueOfflineTransaction({
             txId: request.txId,
@@ -16536,6 +17933,8 @@ function App() {
             createdAtMs: Date.now(),
             request
           });
+        }
+        if (persistLocally) {
           await persistLocalOfflineState(sim.nextProfile, sim.nextShop);
         }
         soundEngine.playCustomerSale();
@@ -16556,11 +17955,15 @@ function App() {
         grantSaleMilestones(sim.nextProfile);
       };
       if (isPreviewMode) {
-        await completeSaleLocally(false);
+        await completeSaleLocally(false, false);
+        return;
+      }
+      if (isGuestFlow) {
+        await completeSaleLocally(false, true);
         return;
       }
       if (isOfflineSession || !isBrowserOnline) {
-        await completeSaleLocally(true);
+        await completeSaleLocally(true, true);
         return;
       }
       try {
@@ -16610,7 +18013,7 @@ function App() {
         }
         grantSaleMilestones(cloudResult.nextProfile);
       } catch {
-        await completeSaleLocally(true);
+        await completeSaleLocally(true, true);
       }
     },
     [
@@ -16635,6 +18038,11 @@ function App() {
         soundEngine.playError();
       }
       if (isPreviewMode) return;
+      const isGuestFlow = sessionModeRef.current === "guest" || isGuestUid(currentProfile.uid);
+      if (isGuestFlow) {
+        void persistLocalOfflineState(nextProfile, currentShop);
+        return;
+      }
       const shouldSyncOnline = isBrowserOnline && !isOfflineSession;
       void saveLocalAccountSnapshot({
         profile: nextProfile,
@@ -16663,13 +18071,17 @@ function App() {
         }).then(() => refreshCachedAndQueue(currentProfile.uid));
       }
     },
-    [applyProfileState, isBrowserOnline, isOfflineSession, isPreviewMode, refreshCachedAndQueue]
+    [applyProfileState, isBrowserOnline, isOfflineSession, isPreviewMode, persistLocalOfflineState, refreshCachedAndQueue]
   );
   const handleSettingsChange = useCallback((next) => {
     const clean = saveGameSettings(next);
+    settingsRef.current = clean;
     setSettings(clean);
     soundEngine.unlockAndSync(clean);
-  }, []);
+    if (sessionModeRef.current === "guest" && profileRef.current && shopRef.current) {
+      void persistGuestNow(profileRef.current, shopRef.current, marketStockRef.current);
+    }
+  }, [persistGuestNow]);
   const handleTeleport = useCallback((id) => {
     soundEngine.playUiClick();
     engineRef.current?.teleportToLandmark(id);
@@ -16696,13 +18108,17 @@ function App() {
   }, []);
   const isAuthenticatedSession = Boolean(profile && shop && !sessionLoadError);
   const authMeta = useMemo5(
-    () => getAuthAccountMeta(firebaseUserRef.current),
-    [profile?.uid]
+    () => isGuestSession ? {
+      provider: "Offline Guest",
+      email: null,
+      uid: guestId ?? profile?.uid ?? null
+    } : getAuthAccountMeta(firebaseUserRef.current),
+    [isGuestSession, guestId, profile?.uid]
   );
   const currentShopName = shop?.shopName ?? "Shopkeeper's Corner Mart";
   const currentShopLevel = shop?.shopLevel ?? 1;
   const currentShopFurniture = shop?.furniture ?? DEFAULT_SHOP_FURNITURE;
-  const networkState = isSyncingQueue ? "syncing" : !isBrowserOnline || isOfflineSession ? "offline" : "online";
+  const networkState = isGuestSession ? (isBrowserOnline ? "online" : "offline") : isSyncingQueue ? "syncing" : !isBrowserOnline || isOfflineSession ? "offline" : "online";
   const menuNotifications = useMemo5(() => {
     const list = [];
     if (xpNotification) {
@@ -16713,7 +18129,14 @@ function App() {
         meta: "Milestone"
       });
     }
-    if (pendingSyncCount > 0) {
+    if (isGuestSession) {
+      list.push({
+        id: "guest-local-save",
+        title: "Offline Guest Save Active",
+        body: "Saved locally on this device. Use Link Guest Progress to Account when you want cloud backup or multiplayer.",
+        meta: "Local"
+      });
+    } else if (pendingSyncCount > 0) {
       list.push({
         id: "pending-sync",
         title: "Offline Sync Queue",
@@ -16721,7 +18144,7 @@ function App() {
         meta: "Pending"
       });
     }
-    if (!isBrowserOnline || isOfflineSession) {
+    if (!isGuestSession && (!isBrowserOnline || isOfflineSession)) {
       list.push({
         id: "offline-mode",
         title: "Offline Mode Active",
@@ -16738,7 +18161,7 @@ function App() {
       });
     }
     return list;
-  }, [xpNotification, pendingSyncCount, isBrowserOnline, isOfflineSession, profile?.recentFeedback]);
+  }, [xpNotification, isGuestSession, pendingSyncCount, isBrowserOnline, isOfflineSession, profile?.recentFeedback]);
   const handleToggleTheme = useCallback(() => {
     soundEngine.playUiClick();
     handleSettingsChange({
@@ -16751,7 +18174,7 @@ function App() {
       GameCanvas,
       {
         screenState: effectiveScreenState,
-        modalOpen: activeModal !== null || authModalOpen,
+        modalOpen: activeModal !== null || authModalOpen || linkModalStep !== null,
         profile,
         shop,
         shopName: currentShopName,
@@ -16795,7 +18218,7 @@ function App() {
         "data-testid": "signing-in",
         className: "fixed left-1/2 top-4 z-50 -translate-x-1/2 glass-panel rounded-2xl px-4 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-xl",
         role: "status",
-        children: "Signing in…"
+        children: isGuestSession ? "Opening Guest Session…" : "Signing in…"
       }
     ),
     menuOpen && authReady && !authModalOpen && isAuthenticatedSession && /* @__PURE__ */ jsx19(
@@ -16803,12 +18226,14 @@ function App() {
       {
         profile,
         shop,
-        signedIn: true,
+        signedIn: sessionMode === "cloud",
+        isGuest: isGuestSession,
+        guestId,
         firebaseConfigured: Boolean(app),
         online: isBrowserOnline,
         saveStatus,
-        pendingSyncCount,
-        hasOfflineCache: Boolean(cachedAccount && profile && cachedAccount.uid === profile.uid),
+        pendingSyncCount: isGuestSession ? 0 : pendingSyncCount,
+        hasOfflineCache: isGuestSession || Boolean(cachedAccount && profile && cachedAccount.uid === profile.uid),
         canInstallApp: Boolean(deferredInstallPrompt),
         isInstalledApp: isStandaloneApp,
         theme: settings.theme,
@@ -16817,7 +18242,8 @@ function App() {
         onConsumePendingMenuView: () => setPendingMenuNav(null),
         onToggleTheme: handleToggleTheme,
         onInstallApp: handleInstallApp,
-        onSignIn: () => handleOpenAuthModal("login", "", null),
+        onSignIn: isGuestSession ? () => void handleOpenLinkGuestFlow() : () => handleOpenAuthModal("login", "", null),
+        onLinkGuestAccount: () => void handleOpenLinkGuestFlow(),
         onRequireAuth: (reason, nextMenu) => handleOpenAuthModal("login", reason, nextMenu),
         onSignOut: () => void handleSignOut(),
         onSingle: () => launchGameplay(null),
@@ -16838,7 +18264,7 @@ function App() {
         onExit: () => soundEngine.playUiClick()
       }
     ),
-    authReady && (authModalOpen || !isAuthenticatedSession) && /* @__PURE__ */ jsx19(
+    authReady && !linkModalStep && (authModalOpen || !isAuthenticatedSession) && /* @__PURE__ */ jsx19(
       AuthModal,
       {
         initialMode: authInitialMode,
@@ -16849,6 +18275,10 @@ function App() {
         externalError: authError ?? "",
         sessionError: sessionLoadError,
         retryingSession: authLoading,
+        linkMode: authLinkMode,
+        guestSummary,
+        onContinueAsGuest: () => void handleContinueAsGuest(),
+        onCancelLinkMode: () => void handleCancelLinkStayGuest(),
         onClearExternalError: () => setAuthError(null),
         onToggleTheme: handleToggleTheme,
         onGoogleAuth: handleGoogleAuthSubmit,
@@ -16864,6 +18294,23 @@ function App() {
         onSignOutPending: () => void handleSignOut()
       }
     ),
+    linkModalStep !== null && /* @__PURE__ */ jsx19(
+      LinkGuestModal,
+      {
+        step: linkModalStep,
+        online: isBrowserOnline,
+        firebaseConfigured: Boolean(app),
+        guestProfile: linkGuestPreview?.profile ?? profile,
+        guestShop: linkGuestPreview?.shop ?? shop,
+        inspection: linkInspection,
+        errorMessage: linkErrorMessage,
+        onProceedToAuth: () => void handleProceedLinkToAuth(),
+        onKeepCloud: () => void handleKeepCloudOnConflict(),
+        onOverwriteCloudWithGuest: () => void handleOverwriteCloudWithGuest(),
+        onCancelStayGuest: () => void handleCancelLinkStayGuest(),
+        onFinishToGame: handleFinishLinkToGame
+      }
+    ),
     enteringWorld && /* @__PURE__ */ jsx19(
       "div",
       {
@@ -16873,7 +18320,7 @@ function App() {
           className: "glass-panel flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm font-bold text-slate-900 dark:text-white",
           children: [
             /* @__PURE__ */ jsx19("div", { className: "h-4 w-4 animate-spin rounded-full border-2 border-emerald-500/30 border-t-emerald-500" }),
-            /* @__PURE__ */ jsx19("span", { children: "Entering Sunvale City\u2026" })
+            /* @__PURE__ */ jsx19("span", { children: "Entering Sunvale City…" })
           ]
         })
       }
@@ -16968,7 +18415,8 @@ function App() {
         settings,
         saveStatus,
         networkState,
-        pendingSyncCount,
+        isGuest: isGuestSession,
+        pendingSyncCount: isGuestSession ? 0 : pendingSyncCount,
         telemetry,
         activeDestination,
         onJoystickMove: handleJoystickMove,
@@ -17046,8 +18494,8 @@ function App() {
           setMenuOpen(true);
           setScreenState("playing");
         },
-        isGuest: false,
-        onSignIn: () => handleOpenAuthModal("login", "Sign in to save your Sunvale Shop progress to your account.", null),
+        isGuest: isGuestSession,
+        onSignIn: isGuestSession ? () => void handleOpenLinkGuestFlow() : () => handleOpenAuthModal("login", "Sign in to save your Sunvale Shop progress to your account.", null),
         onSignOut: () => void handleSignOut()
       }
     ),
@@ -17083,7 +18531,7 @@ function App() {
       {
         profile,
         shop,
-        isPreviewMode: false,
+        isPreviewMode: isGuestSession,
         initialTab: shopModalContext.initialTab,
         focusedFurnitureId: shopModalContext.focusedFurnitureId,
         onSaveShopName: handleSaveShopName,
@@ -17100,6 +18548,8 @@ function App() {
         shopName: shop.shopName,
         isPreviewMode: false,
         isOfflineMode: networkState === "offline",
+        isGuest: isGuestSession,
+        onLinkAccount: () => void handleOpenLinkGuestFlow(),
         onClose: () => setActiveModal(null)
       }
     ),
@@ -17131,7 +18581,10 @@ function App() {
       {
         profile,
         authMeta,
+        isGuest: isGuestSession,
+        guestId,
         onOpenAuth: () => handleOpenAuthModal("login", "", null),
+        onLinkGuestAccount: () => void handleOpenLinkGuestFlow(),
         onSaveProfile: handleSaveProfile,
         onClose: () => setActiveModal(null)
       }
@@ -17149,12 +18602,15 @@ function App() {
       {
         settings,
         authMeta,
-        pendingSyncCount,
-        isOffline: !isBrowserOnline || isOfflineSession,
+        isGuest: isGuestSession,
+        guestId,
+        pendingSyncCount: isGuestSession ? 0 : pendingSyncCount,
+        isOffline: isGuestSession || !isBrowserOnline || isOfflineSession,
         canInstallApp: Boolean(deferredInstallPrompt),
         isInstalledApp: isStandaloneApp,
         onInstallApp: handleInstallApp,
         onOpenAuth: () => handleOpenAuthModal("login", "", null),
+        onLinkGuestAccount: () => void handleOpenLinkGuestFlow(),
         onSignOut: () => void handleSignOut(),
         onChange: handleSettingsChange,
         onClose: () => setActiveModal(null)

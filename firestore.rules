@@ -110,10 +110,25 @@ service cloud.firestore {
           : unitPrice == catalogSuggestedRetail(pid));
     }
 
+    function safeSkuQty(m, pid) {
+      return (m is map && pid in m && m[pid] is int && m[pid] >= 1) ? m[pid] : 0;
+    }
+
     // Wholesale value of a SKU->quantity map (bag or shop storage). Used to stop
     // swapping cheap goods for expensive ones while unit totals stay equal.
     function bagValue(m) {
-      return m.get('prod_apple_crate', 0) * 18 + m.get('prod_citrus_box', 0) * 22 + m.get('prod_vine_tomato', 0) * 16 + m.get('prod_sourdough', 0) * 12 + m.get('prod_brioche_box', 0) * 20 + m.get('prod_espresso_tin', 0) * 30 + m.get('prod_cedar_candle', 0) * 24 + m.get('prod_ceramic_vase', 0) * 45 + m.get('prod_picnic_throw', 0) * 55 + m.get('prod_desk_fan', 0) * 40 + m.get('prod_desk_lamp', 0) * 85 + m.get('prod_mini_speaker', 0) * 110;
+      return safeSkuQty(m, 'prod_apple_crate') * 18
+        + safeSkuQty(m, 'prod_citrus_box') * 22
+        + safeSkuQty(m, 'prod_vine_tomato') * 16
+        + safeSkuQty(m, 'prod_sourdough') * 12
+        + safeSkuQty(m, 'prod_brioche_box') * 20
+        + safeSkuQty(m, 'prod_espresso_tin') * 30
+        + safeSkuQty(m, 'prod_cedar_candle') * 24
+        + safeSkuQty(m, 'prod_ceramic_vase') * 45
+        + safeSkuQty(m, 'prod_picnic_throw') * 55
+        + safeSkuQty(m, 'prod_desk_fan') * 40
+        + safeSkuQty(m, 'prod_desk_lamp') * 85
+        + safeSkuQty(m, 'prod_mini_speaker') * 110;
     }
 
     function slotValue(slots, idx) {
@@ -186,18 +201,18 @@ service cloud.firestore {
     }
 
     function totalProductUnits(m) {
-      return m.get('prod_apple_crate', 0)
-        + m.get('prod_citrus_box', 0)
-        + m.get('prod_vine_tomato', 0)
-        + m.get('prod_sourdough', 0)
-        + m.get('prod_brioche_box', 0)
-        + m.get('prod_espresso_tin', 0)
-        + m.get('prod_cedar_candle', 0)
-        + m.get('prod_ceramic_vase', 0)
-        + m.get('prod_picnic_throw', 0)
-        + m.get('prod_desk_fan', 0)
-        + m.get('prod_desk_lamp', 0)
-        + m.get('prod_mini_speaker', 0);
+      return safeSkuQty(m, 'prod_apple_crate')
+        + safeSkuQty(m, 'prod_citrus_box')
+        + safeSkuQty(m, 'prod_vine_tomato')
+        + safeSkuQty(m, 'prod_sourdough')
+        + safeSkuQty(m, 'prod_brioche_box')
+        + safeSkuQty(m, 'prod_espresso_tin')
+        + safeSkuQty(m, 'prod_cedar_candle')
+        + safeSkuQty(m, 'prod_ceramic_vase')
+        + safeSkuQty(m, 'prod_picnic_throw')
+        + safeSkuQty(m, 'prod_desk_fan')
+        + safeSkuQty(m, 'prod_desk_lamp')
+        + safeSkuQty(m, 'prod_mini_speaker');
     }
 
     function validPriceVal(m, pid) {
@@ -529,35 +544,79 @@ service cloud.firestore {
         : [];
     }
 
+    function isValidGuestId(gid) {
+      return gid is string && gid.size() >= 10 && gid.size() <= 104 && gid.matches('^guest_[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isGuestLinkCommit(uid) {
+      return !exists(/databases/$(database)/documents/migrations/$(uid))
+        && existsAfter(/databases/$(database)/documents/migrations/$(uid))
+        && getAfter(/databases/$(database)/documents/migrations/$(uid)).data.uid == uid;
+    }
+
+    function isValidGuestUserTransfer(uid) {
+      return isGuestLinkCommit(uid)
+        && existsAfter(/databases/$(database)/documents/shops/$(uid))
+        && incoming().cash <= 5000000
+        && incoming().totalSales <= 10000000
+        && incoming().customersServed <= 100000
+        && incoming().productsSold <= 500000
+        && incoming().unlockedProducts >= 4
+        && incoming().businessValue <= businessValueCeiling(incoming(), getAfter(/databases/$(database)/documents/shops/$(uid)).data);
+    }
+
     // --- Collection Rules ---
+    match /migrations/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && !exists(/databases/$(database)/documents/migrations/$(uid))
+        && incoming().keys().hasAll(['uid', 'guestId', 'idempotencyKey', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'guestId', 'idempotencyKey', 'createdAt'])
+        && incoming().uid == uid
+        && isValidGuestId(incoming().guestId)
+        && isValidId(incoming().idempotencyKey)
+        && incoming().idempotencyKey.size() >= 8
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(uid))
+        && existsAfter(/databases/$(database)/documents/shops/$(uid));
+      allow update, delete: if false;
+    }
+
     match /users/{uid} {
       allow get: if isOwner(uid) && isValidId(uid);
       allow list: if false;
       allow create: if isOwner(uid)
         && isValidId(uid)
         && isValidUserProfile(incoming())
-        && incoming().cash == 5000
-        && incoming().playerLevel == 1
-        && incoming().xp == 0
-        && incoming().totalSales == 0
-        && incoming().lifetimeProfit == 0
-        && incoming().operatingExpensesPaid == 0
-        && incoming().customerSatisfaction == 80
-        && incoming().customersServed == 0
-        && incoming().returningCustomersServed == 0
-        && incoming().complaintsCount == 0
-        && incoming().productsSold == 0
-        && incoming().shopLevel == 1
-        && incoming().unlockedProducts == 4
-        && incoming().claimedMilestones.size() == 0
-        && incoming().bag.size() == 0
-        && incoming().bagCapacity == 40
-        && incoming().lastTxId == ''
-        && incoming().businessValue == 5000
-        && incoming().productPerformance.size() == 0
-        && incoming().recentFeedback.size() == 0
         && incoming().createdAt == request.time
-        && incoming().lastSeenAt == request.time;
+        && incoming().lastSeenAt == request.time
+        && (
+          (
+            incoming().cash == 5000
+            && incoming().playerLevel == 1
+            && incoming().xp == 0
+            && incoming().totalSales == 0
+            && incoming().lifetimeProfit == 0
+            && incoming().operatingExpensesPaid == 0
+            && incoming().customerSatisfaction == 80
+            && incoming().customersServed == 0
+            && incoming().returningCustomersServed == 0
+            && incoming().complaintsCount == 0
+            && incoming().productsSold == 0
+            && incoming().shopLevel == 1
+            && incoming().unlockedProducts == 4
+            && incoming().claimedMilestones.size() == 0
+            && incoming().bag.size() == 0
+            && incoming().bagCapacity == 40
+            && incoming().lastTxId == ''
+            && incoming().businessValue == 5000
+            && incoming().productPerformance.size() == 0
+            && incoming().recentFeedback.size() == 0
+          )
+          || isValidGuestUserTransfer(uid)
+        );
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidUserProfile(incoming())
@@ -566,12 +625,14 @@ service cloud.firestore {
         && incoming().schemaVersion >= safeSchemaVersion(existing())
         && incoming().lastSeenAt == request.time
         && (
+          isValidGuestUserTransfer(uid)
+          ||
           // Action 1: Profile customization, bag unload to shop, schema migration, or milestone XP
           (
             (hasValidNonNegNum(existing(), 'cash') ? incoming().cash == existing().cash : incoming().cash == 5000)
             && (hasValidNonNegNum(existing(), 'totalSales') ? incoming().totalSales == existing().totalSales : incoming().totalSales == 0)
             && (('lifetimeProfit' in existing() && existing().lifetimeProfit is number) ? incoming().lifetimeProfit == existing().lifetimeProfit : incoming().lifetimeProfit == 0)
-            && (('shopLevel' in existing() && existing().shopLevel is number && existing().shopLevel >= 1 && existing().shopLevel <= 5) ? incoming().shopLevel == existing().shopLevel : incoming().shopLevel == 1)
+            && (('shopLevel' in existing() && existing().shopLevel is int && existing().shopLevel >= 1 && existing().shopLevel <= 5) ? incoming().shopLevel == existing().shopLevel : (incoming().shopLevel is int && incoming().shopLevel >= 1 && incoming().shopLevel <= 5))
             && (hasValidNonNegNum(existing(), 'businessValue') ? incoming().businessValue == existing().businessValue : incoming().businessValue == 5000)
             && incoming().customersServed == safeNonNegNum(existing(), 'customersServed', 0)
             && incoming().productsSold == safeNonNegNum(existing(), 'productsSold', 0)
@@ -590,11 +651,11 @@ service cloud.firestore {
             && (incoming().xp == safeXp(existing())
               || incoming().claimedMilestones.size() == safeClaimedMilestones(existing()).size() + 1)
             && (
-              ('playerLevel' in existing() && existing().playerLevel is number && existing().playerLevel >= 1 && existing().playerLevel <= 50)
+              ('playerLevel' in existing() && existing().playerLevel is int && existing().playerLevel >= 1 && existing().playerLevel <= 50)
                 ? ((incoming().playerLevel == existing().playerLevel || incoming().xp > safeXp(existing()))
                   && incoming().playerLevel >= existing().playerLevel
                   && incoming().playerLevel <= existing().playerLevel + 4)
-                : (incoming().playerLevel >= 1 && incoming().playerLevel <= 50)
+                : (incoming().playerLevel is int && incoming().playerLevel >= 1 && incoming().playerLevel <= 50)
             )
             && incoming().unlockedProducts >= safeNumInRange(existing(), 'unlockedProducts', 4, 0, 50)
             && incoming().claimedMilestones.size() >= safeClaimedMilestones(existing()).size()
@@ -715,12 +776,20 @@ service cloud.firestore {
       allow create: if isOwner(uid)
         && isValidId(uid)
         && isValidShop(incoming())
-        && incoming().shopLevel == 1
-        && incoming().storage.size() == 0
-        && totalFurnitureShelfUnits(incoming().furniture) == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/users/$(uid));
+        && existsAfter(/databases/$(database)/documents/users/$(uid))
+        && (
+          (
+            incoming().shopLevel == 1
+            && incoming().storage.size() == 0
+            && totalFurnitureShelfUnits(incoming().furniture) == 0
+          )
+          || (
+            isGuestLinkCommit(uid)
+            && incoming().shopLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.shopLevel
+          )
+        );
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidShop(incoming())
@@ -728,11 +797,16 @@ service cloud.firestore {
         && createdAtPreservedOrBackfilled(incoming(), existing())
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Inventory conservation unchanged OR bag -> storage transfer OR legacy schema repair
           (
-            (('shopLevel' in existing() && existing().shopLevel is number && existing().shopLevel >= 1 && existing().shopLevel <= 5)
+            isGuestLinkCommit(uid)
+            && existsAfter(/databases/$(database)/documents/users/$(uid))
+            && incoming().shopLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.shopLevel
+          )
+          // Action 1: Inventory conservation unchanged OR bag -> storage transfer OR legacy schema repair
+          || (
+            (('shopLevel' in existing() && existing().shopLevel is int && existing().shopLevel >= 1 && existing().shopLevel <= 5)
               ? incoming().shopLevel == existing().shopLevel
-              : incoming().shopLevel == 1)
+              : (incoming().shopLevel is int && incoming().shopLevel >= 1 && incoming().shopLevel <= 5))
             && incoming().diff(existing()).addedKeys().hasOnly([
               'ownerUid', 'createdAt', 'shopLevel',
               'shopName', 'customization', 'layoutVersion',
@@ -921,6 +995,16 @@ service cloud.firestore {
             && (!('playerLevel' in incoming())
                 || incoming().playerLevel == get(/databases/$(database)/documents/users/$(uid)).data.playerLevel)
           )
+          || (
+            isGuestLinkCommit(uid)
+            && existsAfter(/databases/$(database)/documents/users/$(uid))
+            && incoming().totalSales == getAfter(/databases/$(database)/documents/users/$(uid)).data.totalSales
+            && incoming().lifetimeProfit == getAfter(/databases/$(database)/documents/users/$(uid)).data.lifetimeProfit
+            && incoming().shopLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.shopLevel
+            && incoming().businessValue == getAfter(/databases/$(database)/documents/users/$(uid)).data.businessValue
+            && (!('playerLevel' in incoming())
+                || incoming().playerLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.playerLevel)
+          )
         );
       allow update: if isOwner(uid)
         && isValidId(uid)
@@ -928,8 +1012,18 @@ service cloud.firestore {
         && incoming().uid == uid
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Identity, signage, schemaVersion, or legacy field cleanup
           (
+            isGuestLinkCommit(uid)
+            && existsAfter(/databases/$(database)/documents/users/$(uid))
+            && incoming().totalSales == getAfter(/databases/$(database)/documents/users/$(uid)).data.totalSales
+            && incoming().lifetimeProfit == getAfter(/databases/$(database)/documents/users/$(uid)).data.lifetimeProfit
+            && incoming().businessValue == getAfter(/databases/$(database)/documents/users/$(uid)).data.businessValue
+            && incoming().shopLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.shopLevel
+            && (!('playerLevel' in incoming())
+              || incoming().playerLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.playerLevel)
+          )
+          // Action 1: Identity, signage, schemaVersion, or legacy field cleanup
+          || (
             (hasValidNonNegNum(existing(), 'totalSales') ? incoming().totalSales == existing().totalSales : incoming().totalSales == 0)
             && (('lifetimeProfit' in existing() && existing().lifetimeProfit is number) ? incoming().lifetimeProfit == existing().lifetimeProfit : incoming().lifetimeProfit == 0)
             && (hasValidNonNegNum(existing(), 'businessValue') ? incoming().businessValue == existing().businessValue : incoming().businessValue == 5000)

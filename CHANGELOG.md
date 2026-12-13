@@ -1,5 +1,10 @@
 # Changelog
 
+## Offline Guest & Cloud Reliability Update
+- **Firestore Permission & Schema Hardening (`firestore.rules`, `index.html`)**: Fixed `users/{uid}`, `shops/{uid}`, `leaderboard/{uid}`, and `migrations/{uid}` initialization and schema-repair rules so legacy/nullable fields (`bag`, `storage`, `playerLevel`, `shopLevel`) never trigger `Missing or insufficient permissions`, awaited `users/{uid}` readback verification before dependent writes, and maintained strict owner-UID isolation for Google and Email/Password accounts without requiring `email_verified == true`.
+- **Complete Offline Guest Mode (`index.html`)**: Added a prominent **Continue as Guest** flow on login, persistent local Guest IDs (`guest_<uuid>`), automatic IndexedDB + `localStorage` dual-write persistence across reloads and restarts, full offline Single Player economy/shop/NPC gameplay, and strict isolation disabling multiplayer, global leaderboard submission, cloud sync, and online presence without blocking offline play.
+- **Safe Guest-to-Account Linking (`index.html`, `firestore.rules`)**: Added explicit pre-auth confirmation, read-only cloud progress inspection, non-destructive conflict resolution (Keep Cloud vs Transfer Guest vs Cancel), atomic multi-document Firestore migration with server readback verification, and local backup retention until verified.
+
 ## GitHub-to-Vercel Deployment Trigger & Lockfile Sync
 - **`vercel.json` Parser Fix**: Removed `"framework": null` (omitting `"framework"` completely, matching working deployments) and simplified the SPA fallback rewrite regex to standard `path-to-regexp` syntax so Vercel's GitHub webhook ingests pushes without rejecting `vercel.json`.
 - **Dependency Lockfile & Build Verification (`package-lock.json`, `scripts/check.mjs`, `sw.js`)**: Added synchronized `package-lock.json`, validated `package-lock.json` parity and `vercel.json` rules in `scripts/check.mjs`, and forced `cache: "reload"` during `sw.js` install precaching.
