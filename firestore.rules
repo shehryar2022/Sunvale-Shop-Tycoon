@@ -460,6 +460,80 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Safe field extraction helpers for legacy/returning document repair:
+    // Note: map.get(key, default) returns null when the key exists with value null,
+    // so these helpers verify type & bounds before trusting existing().
+    function safeExistingUid(d, uid) {
+      return ('uid' in d && d.uid is string && d.uid.size() > 0) ? d.uid : uid;
+    }
+
+    function safeExistingOwnerUid(d, uid) {
+      return ('ownerUid' in d && d.ownerUid is string && d.ownerUid.size() > 0) ? d.ownerUid : uid;
+    }
+
+    function hasValidCreatedAt(d) {
+      return 'createdAt' in d && d.createdAt is timestamp;
+    }
+
+    function createdAtPreservedOrBackfilled(inc, ex) {
+      return hasValidCreatedAt(ex)
+        ? inc.createdAt == ex.createdAt
+        : inc.createdAt == request.time;
+    }
+
+    function safeSchemaVersion(d) {
+      return ('schemaVersion' in d && d.schemaVersion is number && d.schemaVersion >= 1)
+        ? d.schemaVersion
+        : 1;
+    }
+
+    function hasValidNonNegNum(d, k) {
+      return k in d && d[k] is number && d[k] >= 0;
+    }
+
+    function safeIntInRange(d, k, fallback, minVal, maxVal) {
+      return (k in d && d[k] is int && d[k] >= minVal && d[k] <= maxVal) ? d[k] : fallback;
+    }
+
+    function safeNumInRange(d, k, fallback, minVal, maxVal) {
+      return (k in d && d[k] is number && d[k] >= minVal && d[k] <= maxVal) ? d[k] : fallback;
+    }
+
+    function safeNonNegNum(d, k, fallback) {
+      return (k in d && d[k] is number && d[k] >= 0) ? d[k] : fallback;
+    }
+
+    function safeXp(d) {
+      return ('xp' in d && d.xp is number && d.xp >= 0)
+        ? (d.xp > 150000 ? 150000 : d.xp)
+        : 0;
+    }
+
+    function safeString(d, k, fallback, maxLen) {
+      return (k in d && d[k] is string && d[k].size() <= maxLen) ? d[k] : fallback;
+    }
+
+    function safeBagMap(d) {
+      return ('bag' in d && d.bag is map) ? d.bag : {};
+    }
+
+    function safeStorageMap(d) {
+      return ('storage' in d && d.storage is map) ? d.storage : {};
+    }
+
+    function safeFurnitureList(d) {
+      return ('furniture' in d && d.furniture is list) ? d.furniture : [];
+    }
+
+    function safeClaimedMilestones(d) {
+      return ('claimedMilestones' in d
+        && d.claimedMilestones is list
+        && d.claimedMilestones.size() <= 35
+        && (d.claimedMilestones.size() == 0 || (d.claimedMilestones[0] is string && d.claimedMilestones[0].size() <= 40)))
+        ? d.claimedMilestones
+        : [];
+    }
+
     // --- Collection Rules ---
     match /users/{uid} {
       allow get: if isOwner(uid) && isValidId(uid);
@@ -492,37 +566,59 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidUserProfile(incoming())
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().schemaVersion >= existing().schemaVersion
+        && incoming().uid == safeExistingUid(existing(), uid)
+        && createdAtPreservedOrBackfilled(incoming(), existing())
+        && incoming().schemaVersion >= safeSchemaVersion(existing())
         && incoming().lastSeenAt == request.time
         && (
           // Action 1: Profile customization, bag unload to shop, schema migration, or milestone XP
           (
-            incoming().cash == existing().cash
-            && incoming().totalSales == existing().totalSales
-            && incoming().lifetimeProfit == existing().lifetimeProfit
-            && incoming().shopLevel == existing().shopLevel
-            && incoming().businessValue == existing().businessValue
-            && incoming().customersServed == existing().get('customersServed', 0)
-            && incoming().productsSold == existing().get('productsSold', 0)
-            && incoming().bagCapacity == existing().get('bagCapacity', 40)
-            && incoming().lastTxId == existing().get('lastTxId', '')
-            && totalProductUnits(incoming().bag) <= totalProductUnits(existing().get('bag', {}))
-            && bagValue(incoming().bag) <= bagValue(existing().get('bag', {}))
-            && incoming().xp >= existing().get('xp', 0)
-            && incoming().xp <= existing().get('xp', 0) + 250
-            && (incoming().xp == existing().get('xp', 0)
-              || incoming().claimedMilestones.size() == existing().get('claimedMilestones', []).size() + 1)
-            && (incoming().playerLevel == existing().get('playerLevel', 1)
-              || incoming().xp > existing().get('xp', 0))
-            && incoming().playerLevel >= existing().get('playerLevel', 1)
-            && incoming().playerLevel <= existing().get('playerLevel', 1) + 4
-            && incoming().unlockedProducts >= existing().get('unlockedProducts', 4)
-            && incoming().claimedMilestones.size() >= existing().get('claimedMilestones', []).size()
-            && incoming().claimedMilestones.size() <= existing().get('claimedMilestones', []).size() + 1
-            && incoming().diff(existing()).affectedKeys().hasOnly([
+            (hasValidNonNegNum(existing(), 'cash') ? incoming().cash == existing().cash : incoming().cash == 5000)
+            && (hasValidNonNegNum(existing(), 'totalSales') ? incoming().totalSales == existing().totalSales : incoming().totalSales == 0)
+            && (('lifetimeProfit' in existing() && existing().lifetimeProfit is number) ? incoming().lifetimeProfit == existing().lifetimeProfit : incoming().lifetimeProfit == 0)
+            && (('shopLevel' in existing() && existing().shopLevel is number && existing().shopLevel >= 1 && existing().shopLevel <= 5) ? incoming().shopLevel == existing().shopLevel : incoming().shopLevel == 1)
+            && (hasValidNonNegNum(existing(), 'businessValue') ? incoming().businessValue == existing().businessValue : incoming().businessValue == 5000)
+            && incoming().customersServed == safeNonNegNum(existing(), 'customersServed', 0)
+            && incoming().productsSold == safeNonNegNum(existing(), 'productsSold', 0)
+            && incoming().bagCapacity == safeIntInRange(existing(), 'bagCapacity', 40, 40, 200)
+            && incoming().lastTxId == safeString(existing(), 'lastTxId', '', 128)
+            && (
+              isValidQuantityMap(safeBagMap(existing()), 200)
+                ? (totalProductUnits(incoming().bag) <= totalProductUnits(safeBagMap(existing()))
+                  && bagValue(incoming().bag) <= bagValue(safeBagMap(existing())))
+                : (incoming().bag.size() == 0
+                  || (totalProductUnits(incoming().bag) <= totalProductUnits(safeBagMap(existing()))
+                    && bagValue(incoming().bag) <= bagValue(safeBagMap(existing()))))
+            )
+            && incoming().xp >= safeXp(existing())
+            && incoming().xp <= safeXp(existing()) + 250
+            && (incoming().xp == safeXp(existing())
+              || incoming().claimedMilestones.size() == safeClaimedMilestones(existing()).size() + 1)
+            && (
+              ('playerLevel' in existing() && existing().playerLevel is number && existing().playerLevel >= 1 && existing().playerLevel <= 50)
+                ? ((incoming().playerLevel == existing().playerLevel || incoming().xp > safeXp(existing()))
+                  && incoming().playerLevel >= existing().playerLevel
+                  && incoming().playerLevel <= existing().playerLevel + 4)
+                : (incoming().playerLevel >= 1 && incoming().playerLevel <= 50)
+            )
+            && incoming().unlockedProducts >= safeNumInRange(existing(), 'unlockedProducts', 4, 0, 50)
+            && incoming().claimedMilestones.size() >= safeClaimedMilestones(existing()).size()
+            && incoming().claimedMilestones.size() <= safeClaimedMilestones(existing()).size() + 1
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'uid', 'createdAt',
               'displayName', 'photoURL', 'avatarPreset',
+              'cash', 'totalSales', 'lifetimeProfit', 'shopLevel', 'businessValue',
+              'bag', 'bagCapacity', 'lastTxId',
+              'playerLevel', 'xp', 'customersServed', 'returningCustomersServed',
+              'complaintsCount', 'productsSold', 'operatingExpensesPaid',
+              'customerSatisfaction', 'unlockedProducts', 'claimedMilestones',
+              'productPerformance', 'dailySummary', 'recentFeedback',
+              'lastSeenAt', 'schemaVersion'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'uid', 'createdAt',
+              'displayName', 'photoURL', 'avatarPreset',
+              'cash', 'totalSales', 'lifetimeProfit', 'shopLevel', 'businessValue',
               'bag', 'bagCapacity', 'lastTxId',
               'playerLevel', 'xp', 'customersServed', 'returningCustomersServed',
               'complaintsCount', 'productsSold', 'operatingExpensesPaid',
@@ -632,36 +728,44 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidShop(incoming())
-        && incoming().ownerUid == existing().ownerUid
-        && incoming().createdAt == existing().createdAt
+        && incoming().ownerUid == safeExistingOwnerUid(existing(), uid)
+        && createdAtPreservedOrBackfilled(incoming(), existing())
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Inventory conservation unchanged OR bag -> storage transfer
+          // Action 1: Inventory conservation unchanged OR bag -> storage transfer OR legacy schema repair
           (
-            incoming().shopLevel == existing().shopLevel
-            && incoming().diff(existing()).affectedKeys().hasOnly([
+            (('shopLevel' in existing() && existing().shopLevel is number && existing().shopLevel >= 1 && existing().shopLevel <= 5)
+              ? incoming().shopLevel == existing().shopLevel
+              : incoming().shopLevel == 1)
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'ownerUid', 'createdAt', 'shopLevel',
+              'shopName', 'customization', 'layoutVersion',
+              'storage', 'prices', 'furniture', 'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'ownerUid', 'createdAt', 'shopLevel',
               'shopName', 'customization', 'layoutVersion',
               'storage', 'prices', 'furniture', 'updatedAt'
             ])
             && (
               (
                 (totalProductUnits(incoming().storage) + totalFurnitureShelfUnits(incoming().furniture))
-                  == (totalProductUnits(existing().get('storage', {})) + totalFurnitureShelfUnits(existing().get('furniture', [])))
+                  == (totalProductUnits(safeStorageMap(existing())) + totalFurnitureShelfUnits(safeFurnitureList(existing())))
                 && shopStockValue(incoming().storage, incoming().furniture)
-                  == shopStockValue(existing().get('storage', {}), existing().get('furniture', []))
+                  == shopStockValue(safeStorageMap(existing()), safeFurnitureList(existing()))
               )
               || (
                 (totalProductUnits(incoming().storage) + totalFurnitureShelfUnits(incoming().furniture))
-                  > (totalProductUnits(existing().get('storage', {})) + totalFurnitureShelfUnits(existing().get('furniture', [])))
+                  > (totalProductUnits(safeStorageMap(existing())) + totalFurnitureShelfUnits(safeFurnitureList(existing())))
                 && existsAfter(/databases/$(database)/documents/users/$(uid))
                 && ((totalProductUnits(incoming().storage) + totalFurnitureShelfUnits(incoming().furniture))
-                  - (totalProductUnits(existing().get('storage', {})) + totalFurnitureShelfUnits(existing().get('furniture', []))))
-                  == (totalProductUnits(get(/databases/$(database)/documents/users/$(uid)).data.get('bag', {}))
-                    - totalProductUnits(getAfter(/databases/$(database)/documents/users/$(uid)).data.get('bag', {})))
+                  - (totalProductUnits(safeStorageMap(existing())) + totalFurnitureShelfUnits(safeFurnitureList(existing()))))
+                  == (totalProductUnits(safeBagMap(get(/databases/$(database)/documents/users/$(uid)).data))
+                    - totalProductUnits(safeBagMap(getAfter(/databases/$(database)/documents/users/$(uid)).data)))
                 && (shopStockValue(incoming().storage, incoming().furniture)
-                  - shopStockValue(existing().get('storage', {}), existing().get('furniture', [])))
-                  == (bagValue(get(/databases/$(database)/documents/users/$(uid)).data.get('bag', {}))
-                    - bagValue(getAfter(/databases/$(database)/documents/users/$(uid)).data.get('bag', {})))
+                  - shopStockValue(safeStorageMap(existing()), safeFurnitureList(existing())))
+                  == (bagValue(safeBagMap(get(/databases/$(database)/documents/users/$(uid)).data))
+                    - bagValue(safeBagMap(getAfter(/databases/$(database)/documents/users/$(uid)).data)))
               )
             )
           )
@@ -810,17 +914,27 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidLeaderboardEntry(incoming())
-        && incoming().uid == existing().uid
+        && incoming().uid == safeExistingUid(existing(), uid)
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Identity or shop signage update
+          // Action 1: Identity or shop signage update (or legacy field cleanup)
           (
-            incoming().totalSales == existing().totalSales
-            && incoming().lifetimeProfit == existing().lifetimeProfit
-            && incoming().businessValue == existing().businessValue
-            && incoming().shopLevel == existing().shopLevel
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'photoURL', 'avatarPreset', 'shopName', 'updatedAt'
+            (hasValidNonNegNum(existing(), 'totalSales') ? incoming().totalSales == existing().totalSales : incoming().totalSales == 0)
+            && (('lifetimeProfit' in existing() && existing().lifetimeProfit is number) ? incoming().lifetimeProfit == existing().lifetimeProfit : incoming().lifetimeProfit == 0)
+            && (hasValidNonNegNum(existing(), 'businessValue') ? incoming().businessValue == existing().businessValue : incoming().businessValue == 5000)
+            && (('shopLevel' in existing() && existing().shopLevel is number && existing().shopLevel >= 1 && existing().shopLevel <= 5) ? incoming().shopLevel == existing().shopLevel : incoming().shopLevel == 1)
+            && (!('playerLevel' in existing())
+              || !(existing().playerLevel is int)
+              || existing().playerLevel < 1
+              || existing().playerLevel > 50
+              || (('playerLevel' in incoming()) && incoming().playerLevel == existing().playerLevel))
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'uid', 'displayName', 'photoURL', 'avatarPreset', 'shopName',
+              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'uid', 'displayName', 'photoURL', 'avatarPreset', 'shopName',
+              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
             ])
           )
           // Action 2: Atomic sync with verified users/{uid} progression
@@ -832,8 +946,11 @@ service cloud.firestore {
             && incoming().shopLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.shopLevel
             && (!('playerLevel' in incoming())
               || incoming().playerLevel == getAfter(/databases/$(database)/documents/users/$(uid)).data.playerLevel)
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+            && incoming().diff(existing()).addedKeys().hasOnly([
+              'uid', 'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
+            ])
+            && incoming().diff(existing()).changedKeys().hasOnly([
+              'uid', 'playerLevel', 'totalSales', 'lifetimeProfit', 'businessValue', 'shopLevel', 'updatedAt'
             ])
           )
         );
