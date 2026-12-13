@@ -7,6 +7,11 @@
 <meta name="description" content="A low-poly 3D shop tycoon game: explore Sunvale City, run your own shop, and climb the global business leaderboard." />
 <meta property="og:title" content="Sunvale Shop Tycoon" />
 <meta property="og:description" content="A low-poly 3D shop tycoon game: explore Sunvale City, run your own shop, and climb the global business leaderboard." />
+<link rel="manifest" href="/manifest.json" />
+<meta name="theme-color" content="#059669" />
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png" />
+<link rel="icon" href="/icons/icon-512.png" sizes="512x512" type="image/png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -479,13 +484,23 @@ var SoundEngine = class {
 var soundEngine = new SoundEngine();
 
 // src/multiplayer/rooms.ts
-import { deleteDoc, collection, doc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, updateDoc, where, Timestamp, onSnapshot } from "firebase/firestore";
+import { deleteDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, updateDoc, where, Timestamp, onSnapshot, writeBatch as roomsWriteBatch } from "firebase/firestore";
 
 // src/services/firebase.ts
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
-var firebaseConfig = typeof window !== "undefined" && window.__FIREBASE_CONFIG__ ? window.__FIREBASE_CONFIG__ : {};
+var SUNVALE_DEFAULT_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyATPFktJFXZrr0eqfFtJyk3xMzVxSklTl8",
+  authDomain: "sunvale-shop-tycoon.firebaseapp.com",
+  projectId: "sunvale-shop-tycoon",
+  storageBucket: "sunvale-shop-tycoon.firebasestorage.app",
+  messagingSenderId: "1065229779022",
+  appId: "1:1065229779022:web:9c1c63c372ea84ea37c31f",
+  measurementId: "G-9LCC997PTQ"
+};
+var runtimeFirebaseConfig = typeof window !== "undefined" && window.__FIREBASE_CONFIG__ && typeof window.__FIREBASE_CONFIG__ === "object" ? window.__FIREBASE_CONFIG__ : null;
+var firebaseConfig = runtimeFirebaseConfig && runtimeFirebaseConfig.apiKey && runtimeFirebaseConfig.projectId ? runtimeFirebaseConfig : SUNVALE_DEFAULT_FIREBASE_CONFIG;
 var app = firebaseConfig.apiKey ? (getApps().length ? getApp() : initializeApp(firebaseConfig)) : null;
 var db = app ? getFirestore(app) : null;
 var auth = app ? getAuth(app) : null;
@@ -525,7 +540,7 @@ function me() {
   return { uid: u.uid, name: (u.displayName ?? "Player").slice(0, 40), photo: u.photoURL ?? "" };
 }
 function requireDb() {
-  if (!db) throw new Error("Firebase is not configured. Add FIREBASE_API_KEY in environment settings.");
+  if (!db) throw new Error("Firebase is currently unavailable. Check your network connection and reload.");
   return db;
 }
 var rd = (id) => doc(requireDb(), "rooms", id);
@@ -563,6 +578,7 @@ async function joinRoom(roomId, password = "") {
 async function leaveRoom(roomId) {
   const database = requireDb();
   const u = me();
+  const posRef = doc(database, "rooms", roomId, "pos", u.uid);
   await runTransaction(database, async (tx) => {
     const snap = await tx.get(rd(roomId));
     if (!snap.exists()) return;
@@ -570,6 +586,7 @@ async function leaveRoom(roomId) {
     const mine = await tx.get(md(roomId, u.uid));
     if (!mine.exists()) return;
     if (r.playerCount <= 1) {
+      tx.delete(posRef);
       tx.delete(md(roomId, u.uid));
       tx.delete(rd(roomId));
       return;
@@ -578,12 +595,14 @@ async function leaveRoom(roomId) {
     if (r.hostUid === u.uid) {
       const others = (await getDocs(query(collection(database, "rooms", roomId, "members"), orderBy("joinedAt"), limit(3)))).docs.map((d) => d.data()).filter((m) => m.uid !== u.uid);
       if (!others[0]) {
+        tx.delete(posRef);
         tx.delete(md(roomId, u.uid));
         tx.delete(rd(roomId));
         return;
       }
       Object.assign(upd, { hostUid: others[0].uid, hostName: others[0].name, hostPhoto: others[0].photo });
     }
+    tx.delete(posRef);
     tx.delete(md(roomId, u.uid));
     tx.update(rd(roomId), upd);
   });
@@ -591,16 +610,37 @@ async function leaveRoom(roomId) {
 async function kickMember(roomId, uid) {
   const database = requireDb();
   await runTransaction(database, async (tx) => {
-    const r = (await tx.get(rd(roomId))).data();
+    const snap = await tx.get(rd(roomId));
+    if (!snap.exists()) return;
+    const r = snap.data();
+    tx.delete(doc(database, "rooms", roomId, "pos", uid));
     tx.delete(md(roomId, uid));
     tx.update(rd(roomId), { playerCount: Math.max(1, r.playerCount - 1) });
   });
+}
+async function closeRoom(roomId) {
+  const database = requireDb();
+  const u = me();
+  const roomSnap = await getDoc(rd(roomId));
+  if (!roomSnap.exists()) return;
+  if (roomSnap.data().hostUid !== u.uid) {
+    throw new Error("Only the room host can close this room.");
+  }
+  const [posSnap, membersSnap] = await Promise.all([
+    getDocs(collection(database, "rooms", roomId, "pos")),
+    getDocs(collection(database, "rooms", roomId, "members"))
+  ]);
+  const batch = roomsWriteBatch(database);
+  for (const d of posSnap.docs) batch.delete(d.ref);
+  for (const d of membersSnap.docs) batch.delete(d.ref);
+  await batch.commit();
+  await deleteDoc(rd(roomId));
 }
 var heartbeat = (roomId) => db ? updateDoc(rd(roomId), { lastActive: serverTimestamp() }).catch(() => {
 }) : Promise.resolve();
 function watchRooms(cb, onErr) {
   if (!db) {
-    onErr?.(new Error("Firebase is not configured for multiplayer rooms."));
+    onErr?.(new Error("Firebase is currently unavailable for multiplayer rooms."));
     return () => {};
   }
   const cutoff = Timestamp.fromMillis(Date.now() - STALE_MS);
@@ -619,23 +659,34 @@ function startWorldSync(engine, roomId) {
   const u = me();
   const pose = doc(db, "rooms", roomId, "pos", u.uid);
   let last = "";
+  let latestPoses = [];
+  const pushRemotePoses = () => {
+    const now = Date.now();
+    engine.setRemotePlayers(latestPoses.filter((p) => p.uid !== u.uid && now - p.t < POSE_STALE_MS));
+  };
   const send = () => {
     if (document.hidden || !navigator.onLine) return;
     const p = engine.getLocalPose();
-    const k = [p.x, p.z, p.yaw].map((n) => n.toFixed(1)).join();
+    const k = [p.x, p.y, p.z, p.yaw].map((n) => n.toFixed(1)).join();
     if (k === last && Date.now() % 4e3 > POSE_MS) return;
     last = k;
     setDoc(pose, { uid: u.uid, name: u.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(2), t: Date.now() }).catch(() => {
     });
   };
+  send();
   const timer = setInterval(send, POSE_MS);
   const unsub = onSnapshot(collection(db, "rooms", roomId, "pos"), (s) => {
-    const now = Date.now();
-    engine.setRemotePlayers(s.docs.map((d) => d.data()).filter((p) => p.uid !== u.uid && now - p.t < POSE_STALE_MS));
+    latestPoses = s.docs.map((d) => d.data());
+    pushRemotePoses();
   });
-  const prune = setInterval(() => {
-  }, 1e3);
+  const prune = setInterval(pushRemotePoses, 1e3);
+  const handlePageHide = () => {
+    deleteDoc(pose).catch(() => {
+    });
+  };
+  window.addEventListener("pagehide", handlePageHide);
   return () => {
+    window.removeEventListener("pagehide", handlePageHide);
     clearInterval(timer);
     clearInterval(prune);
     unsub();
@@ -654,12 +705,14 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile
 } from "firebase/auth";
@@ -734,15 +787,29 @@ async function applyAuthPersistence(rememberMe) {
   } catch {
   }
 }
+async function consumeGoogleRedirectResult() {
+  if (!auth) return { user: null, error: null };
+  try {
+    const result = await getRedirectResult(auth);
+    return { user: result?.user ?? null, error: null };
+  } catch (err) {
+    return { user: null, error: mapFirebaseAuthError(err, "google") };
+  }
+}
 async function signInWithGoogle(rememberMe = true) {
   if (!auth) {
-    throw new Error("Firebase is not configured. Add FIREBASE_API_KEY in environment settings to enable Sign-In and Multiplayer.");
+    throw new Error("Firebase Auth is unavailable. Check your connection and reload.");
   }
   await applyAuthPersistence(rememberMe);
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
   } catch (err) {
+    const code = err && typeof err === "object" && "code" in err ? String(err.code) : "";
+    if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-environment") {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
     const wrapped = new Error(mapFirebaseAuthError(err, "google"));
     wrapped.code = err?.code;
     throw wrapped;
@@ -750,7 +817,7 @@ async function signInWithGoogle(rememberMe = true) {
 }
 async function registerWithEmail({ fullName, email, password, rememberMe = true }) {
   if (!auth) {
-    throw new Error("Firebase is not configured. Add FIREBASE_API_KEY in environment settings to create an account.");
+    throw new Error("Firebase Auth is unavailable. Check your connection and reload.");
   }
   const cleanName = sanitizeDisplayName(fullName);
   if (fullName.trim().length < 2) {
@@ -783,7 +850,7 @@ async function registerWithEmail({ fullName, email, password, rememberMe = true 
 }
 async function loginWithEmail({ email, password, rememberMe = true }) {
   if (!auth) {
-    throw new Error("Firebase is not configured. Add FIREBASE_API_KEY in environment settings to sign in.");
+    throw new Error("Firebase Auth is unavailable. Check your connection and reload.");
   }
   const emailErr = validateEmailFormat(email);
   if (emailErr) throw new Error(emailErr);
@@ -891,7 +958,6 @@ function subscribeToAuth(callback) {
 }
 
 // src/multiplayer/MenuAndLobby.tsx
-import { deleteDoc as deleteDoc2, doc as doc2 } from "firebase/firestore";
 import {
   ArrowLeft,
   Bell,
@@ -901,6 +967,7 @@ import {
   Copy,
   Crown as MenuCrown,
   DoorOpen,
+  Download as MenuDownload,
   Eye,
   EyeOff,
   Globe,
@@ -1083,11 +1150,14 @@ function MainMenu({
   saveStatus,
   pendingSyncCount,
   hasOfflineCache,
+  canInstallApp = false,
+  isInstalledApp = false,
   theme,
   notifications,
   pendingMenuView,
   onConsumePendingMenuView,
   onToggleTheme,
+  onInstallApp,
   onSignIn,
   onRequireAuth,
   onSignOut,
@@ -1127,7 +1197,7 @@ function MainMenu({
     setFocusJoinCode(openCodeJoin);
     if (!online) return setErr("Multiplayer requires an active internet connection.");
     if (!firebaseConfigured) {
-      return setErr("Firebase is not configured in this environment. Add FIREBASE_API_KEY to enable online multiplayer.");
+      return setErr("Firebase Multiplayer is currently unavailable. Check your connection and reload.");
     }
     if (!auth?.currentUser || !auth.currentUser.emailVerified) {
       if (onRequireAuth) {
@@ -1268,6 +1338,17 @@ function MainMenu({
                 title: theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme",
                 className: "flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-slate-900/60 text-slate-700 dark:text-slate-200 hover:bg-white/90 dark:hover:bg-slate-800/80 transition-colors cursor-pointer",
                 children: theme === "dark" ? /* @__PURE__ */ jsx(Sun, { className: "h-4 w-4 text-amber-400", "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Moon, { className: "h-4 w-4 text-slate-700", "aria-hidden": "true" })
+              }),
+              canInstallApp && !isInstalledApp && onInstallApp && /* @__PURE__ */ jsxs("button", {
+                type: "button",
+                "data-testid": "menu-install-app-btn",
+                onClick: () => void onInstallApp(),
+                title: "Install Sunvale Shop Tycoon App",
+                className: "flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                children: [
+                  /* @__PURE__ */ jsx(MenuDownload, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { className: "hidden sm:inline", children: "Install App" })
+                ]
               }),
               /* @__PURE__ */ jsx("button", {
                 type: "button",
@@ -1539,7 +1620,7 @@ function MainMenu({
                                   online ? /* @__PURE__ */ jsx(WifiMenu, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400", "aria-hidden": "true" }) : /* @__PURE__ */ jsx(WifiOffMenu, { className: "h-4 w-4 text-amber-600 dark:text-amber-400", "aria-hidden": "true" }),
                                   /* @__PURE__ */ jsx("span", {
                                     "data-testid": "multiplayer-online-status",
-                                    children: !online ? "Offline · Active Internet Required" : !firebaseConfigured ? "Online · Server Key Missing" : `Online · Connected as ${displayName}`
+                                    children: !online ? "Offline · Active Internet Required" : !firebaseConfigured ? "Online · Service Unavailable" : `Online · Connected as ${displayName}`
                                   })
                                 ]
                               }),
@@ -2363,8 +2444,11 @@ function RoomView({ id, onLeft, onEnter }) {
           host && /* @__PURE__ */ jsx("button", {
             type: "button",
             onClick: async () => {
-              if (db) await deleteDoc2(doc2(db, "rooms", id));
-              onLeft();
+              try {
+                await closeRoom(id);
+              } finally {
+                onLeft();
+              }
             },
             className: "min-h-[46px] rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-500 cursor-pointer",
             children: "Close Room"
@@ -3020,6 +3104,7 @@ var SHOP_GRID_MAX_X = 5;
 var SHOP_GRID_MIN_Z = -4;
 var SHOP_GRID_MAX_Z = 4;
 var MAX_SHOP_FURNITURE = 24;
+var MAX_POSSIBLE_FURNITURE = 36;
 var MAX_SHELF_SLOT_CAPACITY = 16;
 var FURNITURE_CATALOG = [
   {
@@ -3096,7 +3181,7 @@ function createDefaultShopFurniture() {
     }
   ];
 }
-function sanitizeFurnitureList(raw) {
+function sanitizeFurnitureList(raw, maxCount = MAX_POSSIBLE_FURNITURE) {
   if (!Array.isArray(raw) || raw.length === 0) {
     return createDefaultShopFurniture();
   }
@@ -3104,7 +3189,8 @@ function sanitizeFurnitureList(raw) {
   const seenIds = /* @__PURE__ */ new Set();
   const validKinds = new Set(FURNITURE_CATALOG.map((f) => f.kind));
   const out = [];
-  for (const item of raw.slice(0, MAX_SHOP_FURNITURE)) {
+  const cap = Math.max(MAX_SHOP_FURNITURE, Math.min(MAX_POSSIBLE_FURNITURE, maxCount));
+  for (const item of raw.slice(0, cap)) {
     if (!item || typeof item !== "object") continue;
     const rawItem = item;
     if (typeof rawItem.id !== "string" || rawItem.id.length === 0 || rawItem.id.length > 40) continue;
@@ -3156,11 +3242,12 @@ function canPlaceFurnitureAt(furniture, gridX, gridZ, ignoreId) {
   }
   return { ok: true };
 }
-function placeNewFurniture(furniture, kind, gridX, gridZ, id) {
-  if (furniture.length >= MAX_SHOP_FURNITURE) {
+function placeNewFurniture(furniture, kind, gridX, gridZ, id, maxFixtures = MAX_SHOP_FURNITURE) {
+  const cap = Math.max(MAX_SHOP_FURNITURE, Math.min(MAX_POSSIBLE_FURNITURE, maxFixtures));
+  if (furniture.length >= cap) {
     return {
       ok: false,
-      error: `Maximum of ${MAX_SHOP_FURNITURE} fixtures reached.`,
+      error: `Maximum of ${cap} fixtures reached.`,
       furniture: [...furniture]
     };
   }
@@ -3933,15 +4020,16 @@ function resolveReturningProfile(existing, uid) {
   };
 }
 function resolveReturningShop(existing, uid, ownerDisplayName) {
+  const shopLevel = typeof existing.shopLevel === "number" && existing.shopLevel >= 1 ? Math.min(MAX_SHOP_LEVEL, Math.floor(existing.shopLevel)) : 1;
   return {
     ownerUid: uid,
     shopName: sanitizeShopName(existing.shopName, ownerDisplayName),
-    shopLevel: typeof existing.shopLevel === "number" && existing.shopLevel >= 1 ? existing.shopLevel : 1,
+    shopLevel,
     layoutVersion: typeof existing.layoutVersion === "number" && existing.layoutVersion >= 1 ? existing.layoutVersion : 2,
     customization: existing.customization ?? { ...DEFAULT_SHOP_CUSTOMIZATION },
     storage: sanitizeProductMap(existing.storage, 999),
     prices: sanitizePriceMap(existing.prices),
-    furniture: sanitizeFurnitureList(existing.furniture),
+    furniture: sanitizeFurnitureList(existing.furniture, getAllowedFurnitureCap(shopLevel)),
     createdAt: existing.createdAt,
     updatedAt: existing.updatedAt
   };
@@ -4163,6 +4251,25 @@ function getGroundHeightAt(x, z) {
   if (x >= -77 && x <= -52.5 && z >= -36 && z <= -10) return 0.16;
   return 0.08;
 }
+function getSurfaceHeightAt(x, z, currentY = 0, colliders = CITY_COLLIDERS, radius = PLAYER_RADIUS) {
+  let maxSurface = getGroundHeightAt(x, z);
+  const footMargin = Math.max(0.08, radius * 0.6);
+  for (const box of colliders) {
+    if (box.height === void 0 || box.height <= maxSurface || box.height > 2.4) {
+      continue;
+    }
+    if (
+      x + footMargin >= box.minX &&
+      x - footMargin <= box.maxX &&
+      z + footMargin >= box.minZ &&
+      z - footMargin <= box.maxZ &&
+      currentY >= box.height - 0.15
+    ) {
+      maxSurface = Math.max(maxSurface, box.height);
+    }
+  }
+  return maxSurface;
+}
 var JUMP_VELOCITY = 8.4;
 var GRAVITY_ACCEL = 22;
 function stepJumpPhysics(state, jumpRequested, dt, groundHeight) {
@@ -4191,38 +4298,50 @@ function stepJumpPhysics(state, jumpRequested, dt, groundHeight) {
   return { y, vy, isGrounded, jumped, landed };
 }
 function resolvePlayerMovement(currentX, currentZ, deltaX, deltaZ, colliders = CITY_COLLIDERS, radius = PLAYER_RADIUS, playerY = 0) {
-  let nextX = Math.max(CITY_BOUNDS.minX + radius, Math.min(CITY_BOUNDS.maxX - radius, currentX + deltaX));
-  let nextZ = Math.max(CITY_BOUNDS.minZ + radius, Math.min(CITY_BOUNDS.maxZ - radius, currentZ + deltaZ));
+  const minX = CITY_BOUNDS.minX + radius;
+  const maxX = CITY_BOUNDS.maxX - radius;
+  const minZ = CITY_BOUNDS.minZ + radius;
+  const maxZ = CITY_BOUNDS.maxZ - radius;
+  let nextX = Math.max(minX, Math.min(maxX, currentX + deltaX));
+  let nextZ = Math.max(minZ, Math.min(maxZ, currentZ + deltaZ));
   let collided = nextX !== currentX + deltaX || nextZ !== currentZ + deltaZ;
-  for (const box of colliders) {
-    if (box.height !== void 0 && playerY > box.height + 0.15) {
-      continue;
-    }
-    const closestX = Math.max(box.minX, Math.min(nextX, box.maxX));
-    const closestZ = Math.max(box.minZ, Math.min(nextZ, box.maxZ));
-    const dx = nextX - closestX;
-    const dz = nextZ - closestZ;
-    const distSq = dx * dx + dz * dz;
-    if (distSq < radius * radius) {
-      collided = true;
-      if (distSq > 1e-8) {
-        const dist = Math.sqrt(distSq);
-        const push = radius - dist;
-        nextX += dx / dist * push;
-        nextZ += dz / dist * push;
-      } else {
-        const pushLeft = Math.abs(nextX - box.minX);
-        const pushRight = Math.abs(box.maxX - nextX);
-        const pushTop = Math.abs(nextZ - box.minZ);
-        const pushBottom = Math.abs(box.maxZ - nextZ);
-        const minPush = Math.min(pushLeft, pushRight, pushTop, pushBottom);
-        if (minPush === pushLeft) nextX = box.minX - radius;
-        else if (minPush === pushRight) nextX = box.maxX + radius;
-        else if (minPush === pushTop) nextZ = box.minZ - radius;
-        else nextZ = box.maxZ + radius;
+  for (let pass = 0; pass < 3; pass++) {
+    let passAdjusted = false;
+    for (const box of colliders) {
+      const walkableTop = box.height !== void 0 && box.height <= 2.4;
+      if (walkableTop && playerY >= box.height - 0.05) {
+        continue;
+      }
+      const closestX = Math.max(box.minX, Math.min(nextX, box.maxX));
+      const closestZ = Math.max(box.minZ, Math.min(nextZ, box.maxZ));
+      const dx = nextX - closestX;
+      const dz = nextZ - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < radius * radius) {
+        collided = true;
+        passAdjusted = true;
+        if (distSq > 1e-8) {
+          const dist = Math.sqrt(distSq);
+          const push = radius - dist;
+          nextX += dx / dist * push;
+          nextZ += dz / dist * push;
+        } else {
+          const pushLeft = Math.abs(nextX - box.minX);
+          const pushRight = Math.abs(box.maxX - nextX);
+          const pushTop = Math.abs(nextZ - box.minZ);
+          const pushBottom = Math.abs(box.maxZ - nextZ);
+          const minPush = Math.min(pushLeft, pushRight, pushTop, pushBottom);
+          if (minPush === pushLeft) nextX = box.minX - radius;
+          else if (minPush === pushRight) nextX = box.maxX + radius;
+          else if (minPush === pushTop) nextZ = box.minZ - radius;
+          else nextZ = box.maxZ + radius;
+        }
       }
     }
+    if (!passAdjusted) break;
   }
+  nextX = Math.max(minX, Math.min(maxX, nextX));
+  nextZ = Math.max(minZ, Math.min(maxZ, nextZ));
   return { x: nextX, z: nextZ, collided };
 }
 function findNearbyInteriorTarget(x, z, furniture) {
@@ -4402,12 +4521,29 @@ async function saveWorldMetadataSnapshot(snapshot) {
     db2.close();
   }
 }
+function resolveCachedMarketStock(cached) {
+  if (!cached || !cached.marketStock || typeof cached.marketStock !== "object") {
+    return createInitialMarketStock();
+  }
+  const todayKey = getTodayDayKey();
+  const sameDay = cached.marketStockDayKey ? cached.marketStockDayKey === todayKey : typeof cached.updatedAtMs === "number" && new Date(cached.updatedAtMs).toDateString() === (/* @__PURE__ */ new Date()).toDateString();
+  if (!sameDay) return createInitialMarketStock();
+  const clean = createInitialMarketStock();
+  for (const item of CATALOG_PREVIEW) {
+    const raw = cached.marketStock[item.id];
+    if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
+      clean[item.id] = Math.min(item.defaultStock, Math.floor(raw));
+    }
+  }
+  return clean;
+}
 async function saveLocalAccountSnapshot(params) {
   const snapshot = {
     uid: params.profile.uid,
     profile: params.profile,
     shop: params.shop,
     marketStock: params.marketStock ?? createInitialMarketStock(),
+    marketStockDayKey: params.marketStockDayKey ?? getTodayDayKey(),
     syncedWithCloud: params.syncedWithCloud,
     updatedAtMs: Date.now()
   };
@@ -4822,7 +4958,6 @@ async function saveShopManagementState(params) {
   const shopRef = doc3(db, "shops", params.uid);
   const cleanStorage = sanitizeProductMap(params.storage, 999);
   const cleanPrices = sanitizePriceMap(params.prices);
-  const cleanFurniture = sanitizeFurnitureList(params.furniture);
   try {
     return await runTransaction2(db, async (tx) => {
       const shopSnap = await tx.get(shopRef);
@@ -4834,6 +4969,7 @@ async function saveShopManagementState(params) {
         params.uid,
         "Shopkeeper"
       );
+      const cleanFurniture = sanitizeFurnitureList(params.furniture, getAllowedFurnitureCap(existingShop.shopLevel));
       const prevUnits = sumAllShopUnits(existingShop.storage, existingShop.furniture);
       const nextUnits = sumAllShopUnits(cleanStorage, cleanFurniture);
       if (prevUnits !== nextUnits) {
@@ -5123,6 +5259,32 @@ async function updatePlayerShopName(params) {
     handleFirestoreError(error, "update" /* UPDATE */, `shops/${params.uid}`);
   }
 }
+async function syncCustomerFeedbackToCloud(params) {
+  if (!db) throw new Error("Firebase is not configured.");
+  const userRef = doc3(db, "users", params.uid);
+  try {
+    return await runTransaction2(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) return null;
+      const existingProfile = resolveReturningProfile(snap.data(), params.uid);
+      if (existingProfile.recentFeedback.some((fb) => fb.id === params.event.id)) {
+        return existingProfile;
+      }
+      const updated = applyCustomerFeedbackEvent(existingProfile, params.event);
+      tx.update(userRef, {
+        customerSatisfaction: updated.customerSatisfaction,
+        complaintsCount: updated.complaintsCount,
+        dailySummary: updated.dailySummary,
+        recentFeedback: updated.recentFeedback,
+        schemaVersion: SCHEMA_VERSION,
+        lastSeenAt: serverTimestamp2()
+      });
+      return updated;
+    });
+  } catch (error) {
+    handleFirestoreError(error, "update" /* UPDATE */, `users/${params.uid}`);
+  }
+}
 async function syncOfflineQueueToFirestore(params) {
   let loaded = await loadOrInitializePlayer(params.user);
   const queue = await getPendingOfflineQueue(params.user.uid);
@@ -5136,6 +5298,27 @@ async function syncOfflineQueueToFirestore(params) {
         });
         if (ms.updatedProfile) {
           loaded = { ...loaded, profile: ms.updatedProfile };
+        }
+        await removeQueuedTransaction(op.txId);
+        syncedCount += 1;
+      } else if (op.kind === "profile_identity") {
+        const saved = await updatePlayerIdentity({
+          uid: params.user.uid,
+          displayName: op.displayName,
+          photoURL: op.photoURL,
+          avatarPreset: op.avatarPreset
+        });
+        void syncAuthDisplayName(saved.displayName);
+        loaded = { ...loaded, profile: { ...loaded.profile, ...saved } };
+        await removeQueuedTransaction(op.txId);
+        syncedCount += 1;
+      } else if (op.kind === "customer_feedback") {
+        const updatedProfile = await syncCustomerFeedbackToCloud({
+          uid: params.user.uid,
+          event: op.event
+        });
+        if (updatedProfile) {
+          loaded = { ...loaded, profile: updatedProfile };
         }
         await removeQueuedTransaction(op.txId);
         syncedCount += 1;
@@ -7610,6 +7793,7 @@ var NpcCustomerManager = class {
         sidestepTimer: 0,
         hasBag: false,
         saleSubmitted: false,
+        pendingTxId: null,
         exitTarget: { x: -7.5, z: 22 }
       });
     }
@@ -7626,10 +7810,20 @@ var NpcCustomerManager = class {
   }
   notifySaleCompleted(txId, label) {
     this.activeSaleLocks.delete(txId);
+    for (const c of this.pool) {
+      if (c.pendingTxId === txId) c.pendingTxId = null;
+    }
     this.lastEventLabel = label;
   }
   notifySaleFailed(txId) {
     this.activeSaleLocks.delete(txId);
+    for (const c of this.pool) {
+      if (c.pendingTxId === txId) {
+        c.pendingTxId = null;
+        c.hasBag = false;
+        c.rig.bagProp.visible = false;
+      }
+    }
   }
   getHudSnapshot() {
     let activeCount = 0;
@@ -7696,15 +7890,71 @@ var NpcCustomerManager = class {
       c.rig.bodyRig.position.y = Math.abs(Math.sin(c.stridePhase * 2)) * 0.035;
     }
   }
-  getCheckoutAnchor() {
+  isSpotClear(x, z, colliders) {
+    if (x < 14 || x > 26 || z < -23.8 || z > -13.1) return false;
+    const r = NPC_RADIUS * 0.9;
+    for (const box of colliders) {
+      if (x + r > box.minX && x - r < box.maxX && z + r > box.minZ && z - r < box.maxZ) {
+        return false;
+      }
+    }
+    return true;
+  }
+  getFixtureApproachSpot(fixture, dist, colliders) {
+    const cx = SHOP_CENTER.x + fixture.gridX * 1.1;
+    const cz = SHOP_CENTER.z + fixture.gridZ * 1.1;
+    const rad = (fixture.rotation || 0) * Math.PI / 180;
+    const dirs = [
+      { dx: Math.sin(rad), dz: Math.cos(rad) },
+      { dx: Math.cos(rad), dz: -Math.sin(rad) },
+      { dx: -Math.cos(rad), dz: Math.sin(rad) },
+      { dx: -Math.sin(rad), dz: -Math.cos(rad) }
+    ];
+    for (const ringDist of [dist, dist + 0.3]) {
+      for (const dir of dirs) {
+        const candX = cx + dir.dx * ringDist;
+        const candZ = cz + dir.dz * ringDist;
+        if (this.isSpotClear(candX, candZ, colliders)) {
+          return { x: candX, z: candZ };
+        }
+      }
+    }
+    return {
+      x: Math.min(25.6, Math.max(14.4, cx + dirs[0].dx * dist)),
+      z: Math.min(-13.4, Math.max(-23.4, cz + dirs[0].dz * dist))
+    };
+  }
+  getCheckoutAnchor(colliders = []) {
     const counter = this.currentShop?.furniture.find((f) => f.kind === "checkout_counter");
     if (counter) {
-      return {
-        x: SHOP_CENTER.x + counter.gridX * 1.1,
-        z: SHOP_CENTER.z + counter.gridZ * 1.1 + 1.05
-      };
+      return this.getFixtureApproachSpot(counter, 1.02, colliders);
     }
     return { x: SHOP_CENTER.x + 3.3, z: SHOP_CENTER.z - 1.1 };
+  }
+  getCheckoutQueueSpots(colliders = []) {
+    const counter = this.currentShop?.furniture.find((f) => f.kind === "checkout_counter");
+    const primary = this.getCheckoutAnchor(colliders);
+    const rad = (counter?.rotation || 0) * Math.PI / 180;
+    const tx = -Math.cos(rad);
+    const tz = Math.sin(rad);
+    const bx = Math.sin(rad);
+    const bz = Math.cos(rad);
+    const spots = [primary];
+    for (let idx = 1; idx < 6; idx++) {
+      const cand1 = { x: primary.x + tx * idx * 0.92 + bx * (idx > 1 ? 0.35 : 0), z: primary.z + tz * idx * 0.92 + bz * (idx > 1 ? 0.35 : 0) };
+      const cand2 = { x: primary.x - tx * idx * 0.92 + bx * (idx > 1 ? 0.35 : 0), z: primary.z - tz * idx * 0.92 + bz * (idx > 1 ? 0.35 : 0) };
+      const cand3 = { x: primary.x + bx * idx * 0.85, z: primary.z + bz * idx * 0.85 };
+      if (this.isSpotClear(cand1.x, cand1.z, colliders)) spots.push(cand1);
+      else if (this.isSpotClear(cand2.x, cand2.z, colliders)) spots.push(cand2);
+      else if (this.isSpotClear(cand3.x, cand3.z, colliders)) spots.push(cand3);
+      else {
+        spots.push({
+          x: Math.min(25.6, Math.max(14.4, cand1.x)),
+          z: Math.min(-13.4, Math.max(-23.4, cand1.z))
+        });
+      }
+    }
+    return spots;
   }
   spawnNextCustomer() {
     if (!this.currentProfile || !this.currentShop) return;
@@ -7747,6 +7997,7 @@ var NpcCustomerManager = class {
     free.sidestepTimer = 0;
     free.hasBag = false;
     free.saleSubmitted = false;
+    free.pendingTxId = null;
     const shopLevelBonus = (this.currentShop.shopLevel - 1) * 55;
     const personalityBudgetBonus = personality === "generous" ? 60 : personality === "bargain_hunter" ? -25 : 0;
     free.budget = Math.max(
@@ -7823,7 +8074,7 @@ var NpcCustomerManager = class {
       this.spawnTimer = cfg.spawnIntervalSec * (0.8 + Math.random() * 0.4);
     }
     const queuedCustomers = this.pool.filter((c) => c.phase === "queue_checkout" || c.phase === "paying").sort((a, b) => a.slotId - b.slotId);
-    const queueAnchor = this.getCheckoutAnchor();
+    const queueSpots = this.getCheckoutQueueSpots(colliders);
     for (const c of this.pool) {
       if (c.phase === "inactive") continue;
       let speed = 0;
@@ -7866,17 +8117,32 @@ var NpcCustomerManager = class {
           targetZ = door.insideZ;
           reachDist = 0.7;
         } else if (c.phase === "browse_shelf") {
-          if (c.targetShelf) {
-            targetX = c.targetShelf.worldX;
-            targetZ = c.targetShelf.worldZ + 0.95;
+          const liveFixture = c.targetShelf ? this.currentShop.furniture.find((f) => f.id === c.targetShelf.furnitureId) : null;
+          const liveSlot = liveFixture?.slots?.[c.targetShelf?.slotIndex ?? -1];
+          if (liveFixture && liveSlot && liveSlot.productId === c.targetShelf.productId && liveSlot.quantity > 0) {
+            const spot = this.getFixtureApproachSpot(liveFixture, 0.96, colliders);
+            targetX = spot.x;
+            targetZ = spot.z;
             reachDist = 0.75;
           } else {
-            this.beginExit(c);
+            const repick = this.pickShelfForCustomer(c);
+            if (repick.shelf) {
+              c.targetShelf = repick.shelf;
+              const nextFix = this.currentShop.furniture.find((f) => f.id === repick.shelf.furnitureId);
+              const spot = nextFix ? this.getFixtureApproachSpot(nextFix, 0.96, colliders) : { x: repick.shelf.worldX, z: repick.shelf.worldZ + 0.95 };
+              targetX = spot.x;
+              targetZ = spot.z;
+              reachDist = 0.75;
+            } else {
+              this.beginExit(c);
+              continue;
+            }
           }
         } else if (c.phase === "queue_checkout") {
           const qIdx = Math.max(0, queuedCustomers.indexOf(c));
-          targetX = queueAnchor.x - qIdx * 0.95;
-          targetZ = queueAnchor.z + Math.min(2, qIdx) * 0.4;
+          const spot = queueSpots[Math.min(qIdx, queueSpots.length - 1)] ?? queueSpots[0];
+          targetX = spot.x;
+          targetZ = spot.z;
           reachDist = qIdx === 0 ? 0.65 : 0.75;
         } else if (c.phase === "exit_door") {
           const wp = c.waypoints[0];
@@ -8032,6 +8298,7 @@ var NpcCustomerManager = class {
     c.saleSubmitted = true;
     this.txCounter += 1;
     const txId = `sale_${Date.now().toString(36)}_${this.txCounter}_${c.slotId}`;
+    c.pendingTxId = txId;
     this.activeSaleLocks.add(txId);
     this.onSaleRequest({
       txId,
@@ -8477,7 +8744,10 @@ var RemotePlayers = class {
       g.rotation.y += d * k;
       const sp = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, 1e-3);
       r.speed += (sp - r.speed) * 0.2;
-      r.rig.updateAnimation(dt, r.speed, elapsed, true, 0, 0, r.speed > 7);
+      const groundY = getGroundHeightAt(g.position.x, g.position.z);
+      const heightAbove = Math.max(0, g.position.y - groundY);
+      const grounded = heightAbove < 0.08;
+      r.rig.updateAnimation(dt, r.speed, elapsed, grounded, 0, heightAbove, r.speed > 7);
     }
   }
   clear() {
@@ -8532,8 +8802,9 @@ var GameEngine = class {
     this.lastZoneKey = "";
     this.frameId = 0;
     this.disposed = false;
+    this.contextLost = false;
     this.tick = () => {
-      if (this.disposed) return;
+      if (this.disposed || this.contextLost) return;
       const now = performance.now();
       const rawDt = (now - this.lastTickTime) / 1e3;
       this.lastTickTime = now;
@@ -8585,7 +8856,13 @@ var GameEngine = class {
         }
         let moveSpeed = 0;
         const jumpPressed = !this.modalOpen ? this.inputHub.consumeJump() : false;
-        const groundHeight = getGroundHeightAt(this.playerX, this.playerZ);
+        const groundHeight = getSurfaceHeightAt(
+          this.playerX,
+          this.playerZ,
+          this.playerY,
+          this.activeColliders,
+          PLAYER_RADIUS
+        );
         const jumpRes = stepJumpPhysics(
           {
             y: this.playerY,
@@ -8630,7 +8907,13 @@ var GameEngine = class {
             this.playerX = resolved.x;
             this.playerZ = resolved.z;
             moveSpeed = dt > 0 ? actualMoved / dt : 0;
-            const newGround = getGroundHeightAt(this.playerX, this.playerZ);
+            const newGround = getSurfaceHeightAt(
+              this.playerX,
+              this.playerZ,
+              this.playerY,
+              this.activeColliders,
+              PLAYER_RADIUS
+            );
             if (this.isGrounded || this.playerY < newGround) {
               this.playerY = Math.max(this.playerY, newGround);
               if (Math.abs(this.playerY - newGround) < 0.06 && this.playerVy <= 0) {
@@ -8652,7 +8935,13 @@ var GameEngine = class {
             remainingNpcDt -= step;
           }
         }
-        const nextGroundHeight = getGroundHeightAt(this.playerX, this.playerZ);
+        const nextGroundHeight = getSurfaceHeightAt(
+          this.playerX,
+          this.playerZ,
+          this.playerY,
+          this.activeColliders,
+          PLAYER_RADIUS
+        );
         this.playerRig.group.position.set(this.playerX, this.playerY, this.playerZ);
         this.playerRig.group.rotation.y = this.playerYaw;
         this.playerRig.updateAnimation(
@@ -8828,6 +9117,20 @@ var GameEngine = class {
       );
       if (nearby) this.callbacks.onTriggerLandmark(nearby.id, nearby.targetFurnitureId);
     });
+    this.onContextLost = (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      window.cancelAnimationFrame(this.frameId);
+      window.clearTimeout(this.frameId);
+    };
+    this.onContextRestored = () => {
+      if (this.disposed) return;
+      this.contextLost = false;
+      this.lastTickTime = performance.now();
+      this.tick();
+    };
+    this.renderer.domElement.addEventListener("webglcontextlost", this.onContextLost, false);
+    this.renderer.domElement.addEventListener("webglcontextrestored", this.onContextRestored, false);
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(mountEl);
     this.camController.updateTitleFlyover(this.camera, 0);
@@ -9082,16 +9385,27 @@ var GameEngine = class {
     this.disposed = true;
     window.cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.onContextLost, false);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.onContextRestored, false);
     this.detachInput();
     this.resizeObserver.disconnect();
+    this.remotes?.clear();
     this.playerShopVisual.dispose();
     this.parkVisual.dispose();
     this.textures.dispose();
+    if (this.scene.environment && typeof this.scene.environment.dispose === "function") {
+      this.scene.environment.dispose();
+    }
     this.scene.traverse((obj) => {
-      if (obj instanceof THREE12.Mesh) {
-        obj.geometry.dispose();
-        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-        else obj.material.dispose();
+      if (
+        obj instanceof THREE12.Mesh ||
+        obj instanceof THREE12.Line ||
+        obj instanceof THREE12.Points ||
+        obj instanceof THREE12.Sprite
+      ) {
+        obj.geometry?.dispose?.();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m?.dispose?.());
+        else obj.material?.dispose?.();
       }
     });
     this.renderer.dispose();
@@ -12293,7 +12607,9 @@ import {
   AlertCircle as SettingsAlertCircle,
   Camera,
   Cloud as SettingsCloud,
+  Download as SettingsDownload,
   Gamepad2,
+  HardDrive as SettingsOfflineIcon,
   Keyboard,
   LogIn as SettingsLogIn,
   LogOut as SettingsLogOut,
@@ -12316,7 +12632,7 @@ var KEY_BINDING_ROWS = [
   { key: "bag", label: "Player Bag" },
   { key: "inventory", label: "Shop / Inventory" }
 ];
-function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = false, onOpenAuth, onSignOut, onChange, onClose }) {
+function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = false, canInstallApp = false, isInstalledApp = false, onInstallApp, onOpenAuth, onSignOut, onChange, onClose }) {
   const [rebindingAction, setRebindingAction] = useState8(null);
   const [confirmingSignOut, setConfirmingSignOut] = useState8(false);
   const update = (key, value) => {
@@ -12809,6 +13125,42 @@ function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = f
                 ] })
               ]
             })
+          ] }),
+          /* @__PURE__ */ jsxs14("section", { className: "space-y-3", children: [
+            /* @__PURE__ */ jsxs14("h3", { className: "flex items-center gap-2 font-display text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wide", children: [
+              /* @__PURE__ */ jsx16(SettingsOfflineIcon, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx16("span", { children: "Install & Offline App" })
+            ] }),
+            /* @__PURE__ */ jsxs14("div", {
+              "data-testid": "settings-pwa-section",
+              className: "neu-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3",
+              children: [
+                /* @__PURE__ */ jsxs14("div", { className: "min-w-0 flex-1", children: [
+                  /* @__PURE__ */ jsx16("div", {
+                    className: "text-sm font-semibold text-slate-900 dark:text-white",
+                    children: isInstalledApp ? "Installed on This Device" : canInstallApp ? "Ready to Install App" : "Desktop & Mobile Browser App"
+                  }),
+                  /* @__PURE__ */ jsx16("div", {
+                    className: "mt-0.5 text-xs text-slate-500 dark:text-slate-400",
+                    children: isInstalledApp
+                      ? "Running in standalone app mode with cached offline support."
+                      : canInstallApp
+                      ? "Install Sunvale Shop Tycoon for full-screen launch and offline access on Android or Windows."
+                      : "Use Chrome or Edge on Android or Windows and click Install App from the browser bar to run offline."
+                  })
+                ] }),
+                canInstallApp && !isInstalledApp && onInstallApp && /* @__PURE__ */ jsxs14("button", {
+                  type: "button",
+                  "data-testid": "settings-install-app-btn",
+                  onClick: () => void onInstallApp(),
+                  className: "clay-btn flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer whitespace-nowrap",
+                  children: [
+                    /* @__PURE__ */ jsx16(SettingsDownload, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx16("span", { children: "Install App" })
+                  ]
+                })
+              ]
+            })
           ] })
         ] }),
         /* @__PURE__ */ jsxs14("div", { className: "flex items-center justify-between border-t border-slate-200/80 dark:border-white/10 bg-white/50 dark:bg-slate-900/50 px-6 py-3.5", children: [
@@ -13018,7 +13370,7 @@ function ShopModal({
     }
     if (placementKind) {
       const newId = `furn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-      const res = placeNewFurniture(shop.furniture, placementKind, gridX, gridZ, newId);
+      const res = placeNewFurniture(shop.furniture, placementKind, gridX, gridZ, newId, fixtureCap);
       if (!res.ok) {
         setErrorMsg(res.error ?? "Cannot place fixture here.");
         return;
@@ -14212,7 +14564,7 @@ function StatsModal({ profile, shop, onClose }) {
 }
 
 // src/App.tsx
-import { AlertCircle as AppAlertCircle, LogOut as AppLogOut, Users as AppUsers } from "lucide-react";
+import { AlertCircle as AppAlertCircle, Download as AppDownload, LogOut as AppLogOut, RefreshCw as AppRefreshCw, Users as AppUsers } from "lucide-react";
 import { jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
 var DEFAULT_SHOP_FURNITURE = createDefaultShopFurniture();
 function App() {
@@ -14233,11 +14585,104 @@ function App() {
   const [menuOpen, setMenuOpen] = useState11(false);
   const [activeRoom, setActiveRoom] = useState11(null);
   const [engineReadySeq, setEngineReadySeq] = useState11(0);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState11(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState11(
+    () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(display-mode: standalone)").matches)
+  );
+  const [swUpdateWaiting, setSwUpdateWaiting] = useState11(null);
+  const swRefreshingRef = useRef3(false);
+  const activeRoomRef = useRef3(null);
+  const leavingRoomRef = useRef3(false);
+  activeRoomRef.current = activeRoom;
+  useEffect6(() => {
+    if (!activeRoom) return;
+    const hbTimer = window.setInterval(() => {
+      void heartbeat(activeRoom);
+    }, 3e4);
+    void heartbeat(activeRoom);
+    const unsubRoom = watchRoom(activeRoom, (roomDoc) => {
+      if (!roomDoc && activeRoomRef.current === activeRoom && !leavingRoomRef.current) {
+        setActiveRoom(null);
+        setMenuOpen(true);
+        setAccountNotice("The multiplayer room was closed by the host.");
+      }
+    });
+    return () => {
+      window.clearInterval(hbTimer);
+      unsubRoom();
+    };
+  }, [activeRoom]);
   useEffect6(() => {
     const eng = engineRef.current;
     if (!activeRoom || !eng) return;
     return startWorldSync(eng, activeRoom);
   }, [activeRoom, engineReadySeq]);
+  useEffect6(() => {
+    if (typeof window === "undefined") return;
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandaloneApp(true);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    const media = window.matchMedia?.("(display-mode: standalone)");
+    const onDisplayChange = (ev) => setIsStandaloneApp(Boolean(ev.matches));
+    media?.addEventListener?.("change", onDisplayChange);
+    if ("serviceWorker" in navigator) {
+      const onControllerChange = () => {
+        if (swRefreshingRef.current) return;
+        swRefreshingRef.current = true;
+        window.location.reload();
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
+      navigator.serviceWorker.register("/sw.js").then((reg) => {
+        if (reg.waiting) setSwUpdateWaiting(reg.waiting);
+        reg.addEventListener("updatefound", () => {
+          const worker = reg.installing;
+          if (!worker) return;
+          worker.addEventListener("statechange", () => {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) {
+              setSwUpdateWaiting(worker);
+            }
+          });
+        });
+      }).catch(() => {
+      });
+      return () => {
+        window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+        window.removeEventListener("appinstalled", onAppInstalled);
+        media?.removeEventListener?.("change", onDisplayChange);
+        navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      };
+    }
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+      media?.removeEventListener?.("change", onDisplayChange);
+    };
+  }, []);
+  const handleInstallApp = useCallback(async () => {
+    if (!deferredInstallPrompt) return;
+    soundEngine.playUiClick();
+    try {
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice?.outcome === "accepted") {
+        setDeferredInstallPrompt(null);
+      }
+    } catch {
+    }
+  }, [deferredInstallPrompt]);
+  const handleApplySwUpdate = useCallback(() => {
+    if (!swUpdateWaiting) return;
+    soundEngine.playUiClick();
+    swUpdateWaiting.postMessage({ type: "SKIP_WAITING" });
+    setSwUpdateWaiting(null);
+  }, [swUpdateWaiting]);
   const [isBrowserOnline, setIsBrowserOnline] = useState11(
     () => typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -14377,31 +14822,33 @@ function App() {
       setAuthError(null);
       setSaveStatus("saving");
       try {
+        const cachedSnap = await loadCachedAccountByUid(firebaseUser.uid);
+        const restoredStock = sameActiveSession ? marketStockRef.current : resolveCachedMarketStock(cachedSnap);
         if (navigator.onLine) {
           setIsSyncingQueue(true);
           const syncRes = await syncOfflineQueueToFirestore({
             user: firebaseUser,
-            currentMarketStock: marketStockRef.current
+            currentMarketStock: restoredStock
           });
           applyProfileState(syncRes.profile);
           applyShopState(syncRes.shop);
+          setMarketStock(restoredStock);
           awardedLocalRef.current = new Set(syncRes.profile.claimedMilestones);
           setIsOfflineSession(false);
           setSaveStatus(syncRes.remainingQueue === 0 ? "synced" : "offline");
           await refreshCachedAndQueue(firebaseUser.uid);
           setIsSyncingQueue(false);
         } else {
-          const cached = await loadCachedAccountByUid(firebaseUser.uid);
-          if (!cached) {
+          if (!cachedSnap) {
             throw new Error("Connect to the internet once on this device to load your Sunvale account.");
           }
-          applyProfileState(cached.profile);
-          applyShopState(cached.shop);
-          setMarketStock(cached.marketStock);
-          awardedLocalRef.current = new Set(cached.profile.claimedMilestones);
+          applyProfileState(cachedSnap.profile);
+          applyShopState(cachedSnap.shop);
+          setMarketStock(restoredStock);
+          awardedLocalRef.current = new Set(cachedSnap.profile.claimedMilestones);
           setIsOfflineSession(true);
           setSaveStatus("offline");
-          await refreshCachedAndQueue(cached.uid);
+          await refreshCachedAndQueue(cachedSnap.uid);
         }
         setAccountNotice(null);
         setAuthModalOpen(false);
@@ -14415,7 +14862,7 @@ function App() {
         if (fallback) {
           applyProfileState(fallback.profile);
           applyShopState(fallback.shop);
-          setMarketStock(fallback.marketStock);
+          setMarketStock(resolveCachedMarketStock(fallback));
           awardedLocalRef.current = new Set(fallback.profile.claimedMilestones);
           setIsOfflineSession(true);
           setSaveStatus("offline");
@@ -14442,6 +14889,11 @@ function App() {
     [applyProfileState, applyShopState, refreshCachedAndQueue]
   );
   useEffect6(() => {
+    void consumeGoogleRedirectResult().then((redirectRes) => {
+      if (redirectRes?.error) {
+        setAuthError(redirectRes.error);
+      }
+    });
     const unsubscribe = subscribeToAuth(async (firebaseUser) => {
       firebaseUserRef.current = firebaseUser;
       if (firebaseUser && !firebaseUser.emailVerified) {
@@ -14695,8 +15147,11 @@ function App() {
     soundEngine.playUiClick();
     if (activeRoom) {
       const roomToLeave = activeRoom;
+      leavingRoomRef.current = true;
       setActiveRoom(null);
       leaveRoom(roomToLeave).catch(() => {
+      }).finally(() => {
+        leavingRoomRef.current = false;
       });
     }
     setActiveModal(null);
@@ -14720,6 +15175,7 @@ function App() {
       soundEngine.unlockAndSync(settings);
       soundEngine.playUiClick();
       setEnteringWorld(true);
+      leavingRoomRef.current = false;
       if (roomIdToEnter) setActiveRoom(roomIdToEnter);
       window.setTimeout(() => {
         setMenuOpen(false);
@@ -14817,6 +15273,15 @@ function App() {
         const nextProfile2 = { ...currentProfile, ...updates };
         applyProfileState(nextProfile2);
         if (!isPreviewMode) {
+          await enqueueOfflineTransaction({
+            txId: `prof_${Date.now().toString(36)}`,
+            kind: "profile_identity",
+            uid: currentProfile.uid,
+            createdAtMs: Date.now(),
+            displayName: nextProfile2.displayName,
+            photoURL: nextProfile2.photoURL,
+            avatarPreset: nextProfile2.avatarPreset
+          });
           await persistLocalOfflineState(nextProfile2, currentShop);
         }
         void grantMilestone("customize_profile");
@@ -15369,16 +15834,36 @@ function App() {
       if (event.sentiment === "complaint") {
         soundEngine.playError();
       }
-      if (!isPreviewMode) {
-        void saveLocalAccountSnapshot({
-          profile: nextProfile,
-          shop: currentShop,
-          marketStock: marketStockRef.current,
-          syncedWithCloud: isBrowserOnline && !isOfflineSession
+      if (isPreviewMode) return;
+      const shouldSyncOnline = isBrowserOnline && !isOfflineSession;
+      void saveLocalAccountSnapshot({
+        profile: nextProfile,
+        shop: currentShop,
+        marketStock: marketStockRef.current,
+        syncedWithCloud: shouldSyncOnline
+      });
+      if (shouldSyncOnline) {
+        void syncCustomerFeedbackToCloud({ uid: currentProfile.uid, event }).catch(async () => {
+          await enqueueOfflineTransaction({
+            txId: event.id,
+            kind: "customer_feedback",
+            uid: currentProfile.uid,
+            createdAtMs: Date.now(),
+            event
+          });
+          await refreshCachedAndQueue(currentProfile.uid);
         });
+      } else {
+        void enqueueOfflineTransaction({
+          txId: event.id,
+          kind: "customer_feedback",
+          uid: currentProfile.uid,
+          createdAtMs: Date.now(),
+          event
+        }).then(() => refreshCachedAndQueue(currentProfile.uid));
       }
     },
-    [applyProfileState, isBrowserOnline, isOfflineSession, isPreviewMode]
+    [applyProfileState, isBrowserOnline, isOfflineSession, isPreviewMode, refreshCachedAndQueue]
   );
   const handleSettingsChange = useCallback((next) => {
     const clean = saveGameSettings(next);
@@ -15524,11 +16009,14 @@ function App() {
         saveStatus,
         pendingSyncCount,
         hasOfflineCache: Boolean(cachedAccount && profile && cachedAccount.uid === profile.uid),
+        canInstallApp: Boolean(deferredInstallPrompt),
+        isInstalledApp: isStandaloneApp,
         theme: settings.theme,
         notifications: menuNotifications,
         pendingMenuView: pendingMenuNav,
         onConsumePendingMenuView: () => setPendingMenuNav(null),
         onToggleTheme: handleToggleTheme,
+        onInstallApp: handleInstallApp,
         onSignIn: () => handleOpenAuthModal("login", "", null),
         onRequireAuth: (reason, nextMenu) => handleOpenAuthModal("login", reason, nextMenu),
         onSignOut: () => void handleSignOut(),
@@ -15558,7 +16046,7 @@ function App() {
         online: isBrowserOnline,
         theme: settings.theme,
         pendingVerificationEmail: pendingVerificationUser?.email ?? "",
-        reasonNotice: authReasonNotice,
+        reasonNotice: authError ?? authReasonNotice,
         sessionError: sessionLoadError,
         retryingSession: authLoading,
         onToggleTheme: handleToggleTheme,
@@ -15590,6 +16078,30 @@ function App() {
         })
       }
     ),
+    swUpdateWaiting && /* @__PURE__ */ jsxs17(
+      "div",
+      {
+        "data-testid": "pwa-update-banner",
+        className: "fixed bottom-4 right-4 z-50 flex items-center gap-3 glass-panel rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-900 dark:text-white shadow-2xl",
+        role: "status",
+        children: [
+          /* @__PURE__ */ jsx19(AppDownload, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0", "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx19("span", { children: "New update available" }),
+          /* @__PURE__ */ jsxs17(
+            "button",
+            {
+              type: "button",
+              onClick: handleApplySwUpdate,
+              className: "clay-btn flex min-h-[32px] items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-500 cursor-pointer",
+              children: [
+                /* @__PURE__ */ jsx19(AppRefreshCw, { className: "h-3 w-3", "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: "Update Now" })
+              ]
+            }
+          )
+        ]
+      }
+    ),
     activeRoom && !menuOpen && /* @__PURE__ */ jsxs17(
       "div",
       {
@@ -15606,8 +16118,11 @@ function App() {
               onClick: () => {
                 soundEngine.playUiClick();
                 const id = activeRoom;
+                leavingRoomRef.current = true;
                 setActiveRoom(null);
                 leaveRoom(id).catch(() => {
+                }).finally(() => {
+                  leavingRoomRef.current = false;
                 });
                 setMenuOpen(true);
               },
@@ -15720,8 +16235,11 @@ function App() {
           soundEngine.playUiClick();
           if (activeRoom) {
             const id = activeRoom;
+            leavingRoomRef.current = true;
             setActiveRoom(null);
             leaveRoom(id).catch(() => {
+            }).finally(() => {
+              leavingRoomRef.current = false;
             });
           }
           setActiveModal(null);
@@ -15833,6 +16351,9 @@ function App() {
         authMeta,
         pendingSyncCount,
         isOffline: !isBrowserOnline || isOfflineSession,
+        canInstallApp: Boolean(deferredInstallPrompt),
+        isInstalledApp: isStandaloneApp,
+        onInstallApp: handleInstallApp,
         onOpenAuth: () => handleOpenAuthModal("login", "", null),
         onSignOut: () => void handleSignOut(),
         onChange: handleSettingsChange,

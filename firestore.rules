@@ -134,7 +134,7 @@ service cloud.firestore {
     }
 
     function totalFurnitureShelfValue(furniture) {
-      return fixtureShelfValue(furniture, 0) + fixtureShelfValue(furniture, 1) + fixtureShelfValue(furniture, 2) + fixtureShelfValue(furniture, 3) + fixtureShelfValue(furniture, 4) + fixtureShelfValue(furniture, 5) + fixtureShelfValue(furniture, 6) + fixtureShelfValue(furniture, 7) + fixtureShelfValue(furniture, 8) + fixtureShelfValue(furniture, 9) + fixtureShelfValue(furniture, 10) + fixtureShelfValue(furniture, 11) + fixtureShelfValue(furniture, 12) + fixtureShelfValue(furniture, 13) + fixtureShelfValue(furniture, 14) + fixtureShelfValue(furniture, 15) + fixtureShelfValue(furniture, 16) + fixtureShelfValue(furniture, 17) + fixtureShelfValue(furniture, 18) + fixtureShelfValue(furniture, 19) + fixtureShelfValue(furniture, 20) + fixtureShelfValue(furniture, 21) + fixtureShelfValue(furniture, 22) + fixtureShelfValue(furniture, 23);
+      return fixtureShelfValue(furniture, 0) + fixtureShelfValue(furniture, 1) + fixtureShelfValue(furniture, 2) + fixtureShelfValue(furniture, 3) + fixtureShelfValue(furniture, 4) + fixtureShelfValue(furniture, 5) + fixtureShelfValue(furniture, 6) + fixtureShelfValue(furniture, 7) + fixtureShelfValue(furniture, 8) + fixtureShelfValue(furniture, 9) + fixtureShelfValue(furniture, 10) + fixtureShelfValue(furniture, 11) + fixtureShelfValue(furniture, 12) + fixtureShelfValue(furniture, 13) + fixtureShelfValue(furniture, 14) + fixtureShelfValue(furniture, 15) + fixtureShelfValue(furniture, 16) + fixtureShelfValue(furniture, 17) + fixtureShelfValue(furniture, 18) + fixtureShelfValue(furniture, 19) + fixtureShelfValue(furniture, 20) + fixtureShelfValue(furniture, 21) + fixtureShelfValue(furniture, 22) + fixtureShelfValue(furniture, 23) + fixtureShelfValue(furniture, 24) + fixtureShelfValue(furniture, 25) + fixtureShelfValue(furniture, 26) + fixtureShelfValue(furniture, 27) + fixtureShelfValue(furniture, 28) + fixtureShelfValue(furniture, 29) + fixtureShelfValue(furniture, 30) + fixtureShelfValue(furniture, 31) + fixtureShelfValue(furniture, 32) + fixtureShelfValue(furniture, 33) + fixtureShelfValue(furniture, 34) + fixtureShelfValue(furniture, 35);
     }
 
     function shopStockValue(storage, furniture) {
@@ -248,7 +248,13 @@ service cloud.firestore {
         + fixtureShelfUnits(furniture, 16) + fixtureShelfUnits(furniture, 17)
         + fixtureShelfUnits(furniture, 18) + fixtureShelfUnits(furniture, 19)
         + fixtureShelfUnits(furniture, 20) + fixtureShelfUnits(furniture, 21)
-        + fixtureShelfUnits(furniture, 22) + fixtureShelfUnits(furniture, 23);
+        + fixtureShelfUnits(furniture, 22) + fixtureShelfUnits(furniture, 23)
+        + fixtureShelfUnits(furniture, 24) + fixtureShelfUnits(furniture, 25)
+        + fixtureShelfUnits(furniture, 26) + fixtureShelfUnits(furniture, 27)
+        + fixtureShelfUnits(furniture, 28) + fixtureShelfUnits(furniture, 29)
+        + fixtureShelfUnits(furniture, 30) + fixtureShelfUnits(furniture, 31)
+        + fixtureShelfUnits(furniture, 32) + fixtureShelfUnits(furniture, 33)
+        + fixtureShelfUnits(furniture, 34) + fixtureShelfUnits(furniture, 35);
     }
 
     function lineCost(items, idx, playerLevel) {
@@ -406,7 +412,9 @@ service cloud.firestore {
         && isValidCustomization(data.customization)
         && isValidQuantityMap(data.storage, 999)
         && isValidPriceMap(data.prices)
-        && data.furniture is list && data.furniture.size() <= 24
+        && data.furniture is list
+        && data.furniture.size() <= 36
+        && data.furniture.size() <= 24 + (data.shopLevel - 1) * 3
         && (data.furniture.size() == 0 || (
           data.furniture[0] is map
           && data.furniture[0].keys().hasAll(['id', 'kind', 'gridX', 'gridZ', 'rotation', 'slots'])
@@ -885,7 +893,8 @@ service cloud.firestore {
           && request.resource.data.x is number && request.resource.data.z is number
           && request.resource.data.x > -400 && request.resource.data.x < 400
           && request.resource.data.z > -400 && request.resource.data.z < 400;
-        allow delete: if isVerified() && uid == request.auth.uid;
+        allow delete: if isVerified() && (uid == request.auth.uid
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid);
       }
       // Password hash: unreadable by clients; rules compare it server-side via get().
       match /secret/{s} {

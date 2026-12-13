@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="55%" stop-color="#0d9488" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="coinGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <rect x="20" y="20" width="472" height="472" rx="96" stroke="#ffffff" stroke-opacity="0.18" stroke-width="4" />
+  <!-- Shop base -->
+  <rect x="108" y="218" width="296" height="190" rx="22" fill="#f8fafc" />
+  <!-- Shop door & window -->
+  <rect x="140" y="260" width="128" height="106" rx="14" fill="#bae6fd" stroke="#0f172a" stroke-opacity="0.14" stroke-width="6" />
+  <path d="M160 288L198 268M174 328L238 286" stroke="#ffffff" stroke-opacity="0.7" stroke-width="8" stroke-linecap="round" />
+  <rect x="294" y="260" width="78" height="148" rx="12" fill="#0f172a" />
+  <circle cx="312" cy="336" r="6" fill="#fbbf24" />
+  <!-- Awning -->
+  <path d="M84 186C84 166 100 150 120 150H392C412 150 428 166 428 186V220C428 234 416 246 402 246H110C96 246 84 234 84 220V186Z" fill="#0f172a" />
+  <rect x="104" y="160" width="52" height="74" rx="12" fill="#fbbf24" />
+  <rect x="168" y="160" width="52" height="74" rx="12" fill="#ffffff" />
+  <rect x="232" y="160" width="52" height="74" rx="12" fill="#fbbf24" />
+  <rect x="296" y="160" width="52" height="74" rx="12" fill="#ffffff" />
+  <rect x="360" y="160" width="50" height="74" rx="12" fill="#fbbf24" />
+  <!-- Sun / Coin Badge -->
+  <circle cx="388" cy="118" r="56" fill="url(#coinGrad)" stroke="#ffffff" stroke-width="8" />
+  <path d="M388 90V146M372 104C372 96 379 92 388 92C397 92 404 97 404 104C404 112 396 115 388 118C379 121 372 124 372 132C372 139 379 144 388 144C397 144 404 140 404 132" stroke="#78350f" stroke-width="9" stroke-linecap="round" />
+</svg>
