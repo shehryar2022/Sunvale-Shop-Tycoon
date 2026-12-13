@@ -488,7 +488,14 @@ import { deleteDoc, collection, doc, getDoc, getDocs, limit, orderBy, query, run
 
 // src/services/firebase.ts
 import { getApp, getApps, initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth
+} from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 function cleanFirebaseValue(val) {
   return typeof val === "string" ? val.trim().replace(/^(['"])(.*)\1$/, "$2").trim() : "";
@@ -518,7 +525,17 @@ var firebaseConfig = {
 };
 var app = firebaseConfig.apiKey ? (getApps().length ? getApp() : initializeApp(firebaseConfig)) : null;
 var db = app ? getFirestore(app) : null;
-var auth = app ? getAuth(app) : null;
+var auth = null;
+if (app) {
+  try {
+    auth = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver
+    });
+  } catch {
+    auth = getAuth(app);
+  }
+}
 if (auth && typeof auth.useDeviceLanguage === "function") {
   auth.useDeviceLanguage();
 }
@@ -577,8 +594,7 @@ async function hashPw(roomId, pw) {
 }
 function me() {
   const u = auth?.currentUser;
-  if (!u) throw new Error("Sign in to use multiplayer.");
-  if (!u.emailVerified) throw new Error("Verify your email address before entering multiplayer.");
+  if (!u || u.isAnonymous) throw new Error("Sign in to use multiplayer.");
   return { uid: u.uid, name: (u.displayName ?? "Player").slice(0, 40), photo: u.photoURL ?? "" };
 }
 function requireDb() {
@@ -744,12 +760,9 @@ import { useEffect, useState } from "react";
 // src/auth/authService.ts
 import {
   GoogleAuthProvider,
-  browserLocalPersistence,
-  browserSessionPersistence,
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
-  sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
@@ -760,6 +773,22 @@ import {
 } from "firebase/auth";
 var googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
+var pendingRegistrationPromise = null;
+var pendingDisplayNameByUid = /* @__PURE__ */ new Map();
+function getPendingDisplayName(uid) {
+  return uid ? pendingDisplayNameByUid.get(uid) ?? "" : "";
+}
+function clearPendingDisplayName(uid) {
+  if (uid) pendingDisplayNameByUid.delete(uid);
+}
+async function waitForPendingRegistration() {
+  if (pendingRegistrationPromise) {
+    try {
+      await pendingRegistrationPromise;
+    } catch {
+    }
+  }
+}
 function validateEmailFormat(email) {
   const trimmed = (email ?? "").trim();
   if (!trimmed) return "Email address is required.";
@@ -839,9 +868,15 @@ function mapFirebaseAuthError(error, context = "login") {
 }
 async function applyAuthPersistence(rememberMe) {
   if (!auth) return;
-  try {
-    await setPersistence(auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
-  } catch {
+  const chain = rememberMe
+    ? [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence]
+    : [browserSessionPersistence];
+  for (const persistence of chain) {
+    try {
+      await setPersistence(auth, persistence);
+      return;
+    } catch {
+    }
   }
 }
 async function consumeGoogleRedirectResult() {
@@ -886,23 +921,32 @@ async function registerWithEmail({ fullName, email, password, rememberMe = true 
     throw new Error("Password must be at least 6 characters long.");
   }
   await applyAuthPersistence(rememberMe);
+  const regTask = (async () => {
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      pendingDisplayNameByUid.set(cred.user.uid, cleanName);
+      try {
+        await updateProfile(cred.user, { displayName: cleanName });
+      } catch {
+      }
+      try {
+        await cred.user.reload();
+      } catch {
+      }
+      return { user: auth.currentUser ?? cred.user };
+    } catch (err) {
+      const wrapped = new Error(mapFirebaseAuthError(err, "register"));
+      wrapped.code = err?.code;
+      throw wrapped;
+    }
+  })();
+  pendingRegistrationPromise = regTask;
   try {
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    try {
-      await updateProfile(cred.user, { displayName: cleanName });
-    } catch {
+    return await regTask;
+  } finally {
+    if (pendingRegistrationPromise === regTask) {
+      pendingRegistrationPromise = null;
     }
-    let verificationSent = false;
-    try {
-      await sendEmailVerification(cred.user);
-      verificationSent = true;
-    } catch {
-    }
-    return { user: cred.user, verificationSent };
-  } catch (err) {
-    const wrapped = new Error(mapFirebaseAuthError(err, "register"));
-    wrapped.code = err?.code;
-    throw wrapped;
   }
 }
 async function loginWithEmail({ email, password, rememberMe = true }) {
@@ -938,29 +982,6 @@ async function sendPasswordReset(email) {
     throw wrapped;
   }
 }
-async function resendVerificationEmail() {
-  if (!auth?.currentUser) {
-    throw new Error("No active unverified session found.");
-  }
-  try {
-    await sendEmailVerification(auth.currentUser);
-  } catch (err) {
-    const wrapped = new Error(mapFirebaseAuthError(err, "verify"));
-    wrapped.code = err?.code;
-    throw wrapped;
-  }
-}
-async function refreshAuthUser() {
-  if (!auth?.currentUser) return null;
-  await auth.currentUser.reload();
-  if (auth.currentUser.emailVerified) {
-    try {
-      await auth.currentUser.getIdToken(true);
-    } catch {
-    }
-  }
-  return auth.currentUser;
-}
 function getAuthAccountMeta(user) {
   if (!user) {
     return {
@@ -969,7 +990,6 @@ function getAuthAccountMeta(user) {
       isGoogle: false,
       isPassword: false,
       email: "",
-      emailVerified: false,
       creationTime: null
     };
   }
@@ -989,7 +1009,6 @@ function getAuthAccountMeta(user) {
     isGoogle,
     isPassword,
     email: user.email ?? "",
-    emailVerified: Boolean(user.emailVerified),
     creationTime: user.metadata?.creationTime ?? null
   };
 }
@@ -1256,9 +1275,9 @@ function MainMenu({
     if (!firebaseConfigured) {
       return setErr("Firebase Multiplayer is currently unavailable. Check your connection and reload.");
     }
-    if (!auth?.currentUser || !auth.currentUser.emailVerified) {
+    if (!auth?.currentUser || auth.currentUser.isAnonymous) {
       if (onRequireAuth) {
-        onRequireAuth("Sign in with Google or a verified Email account to access Sunvale Multiplayer.", {
+        onRequireAuth("Sign in with Google or Email & Password to access Sunvale Multiplayer.", {
           view: next,
           focusCode: openCodeJoin
         });
@@ -4868,8 +4887,8 @@ function requireAuthenticatedUid(expectedUid) {
   if (!currentUser || typeof currentUser.uid !== "string" || currentUser.uid.length === 0) {
     throw new Error("Authentication session missing. Please sign in again.");
   }
-  if (!currentUser.emailVerified) {
-    throw new Error("Verify your email address before syncing your Sunvale account.");
+  if (currentUser.isAnonymous) {
+    throw new Error("Anonymous sessions are not permitted. Please sign in with Google or Email & Password.");
   }
   if (expectedUid !== void 0 && expectedUid !== currentUser.uid) {
     throw new Error("Account UID mismatch detected. Refusing cross-account Firestore access.");
@@ -4929,7 +4948,7 @@ function isRawUserProfileRuleReady(raw, expectedUid) {
 }
 function buildAction1UserRepairFields(rawUser, resolvedProfile, uid) {
   const out = {};
-  if (uid && (typeof rawUser.uid !== "string" || rawUser.uid.length === 0)) {
+  if (uid && rawUser.uid !== uid) {
     out.uid = uid;
   }
   if (!isFirestoreTimestamp(rawUser.createdAt)) {
@@ -5027,7 +5046,7 @@ function isRawShopRuleReady(rawShop, uid) {
 }
 function buildShopAction1RepairFields(rawShop, shopData, uid) {
   const out = {};
-  if (typeof rawShop.ownerUid !== "string" || rawShop.ownerUid.length === 0) {
+  if (uid && rawShop.ownerUid !== uid) {
     out.ownerUid = uid;
   }
   if (!isFirestoreTimestamp(rawShop.createdAt)) {
@@ -5094,14 +5113,13 @@ function isRawLeaderboardRuleReady(rawLb, uid) {
 }
 function buildLeaderboardAction1RepairPatch(rawLb, profile, shopName, uid, includePhotoBackfill) {
   if (!rawLb || typeof rawLb !== "object" || Array.isArray(rawLb)) return null;
-  if (typeof rawLb.uid === "string" && rawLb.uid.length > 0 && rawLb.uid !== uid) return null;
   const out = {
     updatedAt: serverTimestamp2()
   };
   if (includePhotoBackfill || typeof rawLb.photoURL !== "string" || rawLb.photoURL.length > 500) {
     out.photoURL = profile.photoURL;
   }
-  if (typeof rawLb.uid !== "string" || rawLb.uid.length === 0) {
+  if (rawLb.uid !== uid) {
     out.uid = uid;
   }
   if (typeof rawLb.displayName !== "string" || rawLb.displayName.length < 1 || rawLb.displayName.length > 40) {
@@ -5201,9 +5219,10 @@ async function loadOrInitializePlayer(user) {
         shop: shopSnap.exists(),
         leaderboard: lbSnap.exists()
       };
+      const initialDisplayName = user.displayName && user.displayName.trim() ? user.displayName : getPendingDisplayName(uid);
       const initial = buildInitialPlayerBundle({
         uid,
-        googleDisplayName: user.displayName,
+        googleDisplayName: initialDisplayName,
         googlePhotoUrl: user.photoURL
       });
       if (!userSnap.exists()) {
@@ -5578,6 +5597,9 @@ async function saveShopManagementState(params) {
       if (prevUnits !== nextUnits) {
         throw new Error("Inventory conservation check failed. Refresh and try again.");
       }
+      if (params.layoutVersion < existingShop.layoutVersion) {
+        throw new Error("Newer cloud shop layout already saved.");
+      }
       const nextLayoutVersion = Math.max(existingShop.layoutVersion, params.layoutVersion);
       tx.update(shopRef, {
         storage: cleanStorage,
@@ -5928,7 +5950,7 @@ async function updatePlayerIdentity(params) {
           avatarPreset: cleanPreset,
           updatedAt: serverTimestamp2()
         };
-        if (typeof rawLb.uid !== "string" || rawLb.uid.length === 0) {
+        if (rawLb.uid !== uid) {
           lbUpdate.uid = uid;
         }
         for (const extraKey of getExtraKeys(rawLb, LEADERBOARD_SCHEMA_KEYS)) {
@@ -5974,7 +5996,7 @@ async function updatePlayerShopName(params) {
           shopName: cleanShop,
           updatedAt: serverTimestamp2()
         };
-        if (typeof rawLb.uid !== "string" || rawLb.uid.length === 0) {
+        if (rawLb.uid !== uid) {
           lbUpdate.uid = uid;
         }
         for (const extraKey of getExtraKeys(rawLb, LEADERBOARD_SCHEMA_KEYS)) {
@@ -6124,7 +6146,7 @@ async function syncOfflineQueueToFirestore(params) {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
-      if (msg.includes("already completed") || msg.includes("Duplicate") || msg.includes("already processed") || msg.includes("out of stock") || msg.includes("Insufficient") || msg.includes("conservation")) {
+      if (msg.includes("already completed") || msg.includes("Duplicate") || msg.includes("already processed") || msg.includes("out of stock") || msg.includes("Insufficient") || msg.includes("conservation") || msg.includes("Newer cloud")) {
         await removeQueuedTransaction(op.txId);
       } else {
         break;
@@ -12404,7 +12426,6 @@ function AuthModal({
   firebaseConfigured,
   online,
   theme,
-  pendingVerificationEmail = "",
   reasonNotice = "",
   externalError = "",
   sessionError = "",
@@ -12415,14 +12436,12 @@ function AuthModal({
   onEmailLogin,
   onEmailRegister,
   onForgotPassword,
-  onResendVerification,
-  onCheckVerified,
   onRetrySession,
   onSignOutPending
 }) {
-  const [mode, setMode] = useStateAuth(pendingVerificationEmail ? "verify" : initialMode);
+  const [mode, setMode] = useStateAuth(initialMode);
   const [fullName, setFullName] = useStateAuth("");
-  const [email, setEmail] = useStateAuth(pendingVerificationEmail || "");
+  const [email, setEmail] = useStateAuth("");
   const [password, setPassword] = useStateAuth("");
   const [confirmPassword, setConfirmPassword] = useStateAuth("");
   const [rememberMe, setRememberMe] = useStateAuth(true);
@@ -12431,23 +12450,11 @@ function AuthModal({
   const [busyAction, setBusyAction] = useStateAuth("");
   const [errorMsg, setErrorMsg] = useStateAuth("");
   const [successMsg, setSuccessMsg] = useStateAuth("");
-  const [resendCooldown, setResendCooldown] = useStateAuth(0);
   const activeError = errorMsg || externalError;
 
   useEffectAuth(() => {
-    if (pendingVerificationEmail) {
-      setMode("verify");
-      setEmail(pendingVerificationEmail);
-    } else {
-      setMode(initialMode);
-    }
-  }, [initialMode, pendingVerificationEmail]);
-
-  useEffectAuth(() => {
-    if (resendCooldown <= 0) return;
-    const t = window.setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1e3);
-    return () => window.clearTimeout(t);
-  }, [resendCooldown]);
+    setMode(initialMode);
+  }, [initialMode]);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -12538,7 +12545,7 @@ function AuthModal({
     }
     setBusyAction("register");
     try {
-      const res = await onEmailRegister({
+      await onEmailRegister({
         fullName: fullName.trim(),
         email: email.trim(),
         password,
@@ -12546,10 +12553,7 @@ function AuthModal({
       });
       setPassword("");
       setConfirmPassword("");
-      if (res?.verificationSent) {
-        setSuccessMsg(`Verification link sent to ${email.trim()}. Check your inbox and verify to activate cloud saves.`);
-      }
-      setMode("verify");
+      setSuccessMsg("Account created! Signing you into Sunvale...");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not create account.");
     } finally {
@@ -12578,41 +12582,6 @@ function AuthModal({
       setSuccessMsg(`Password reset instructions sent to ${email.trim()}. Check your inbox (and spam folder).`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not send password reset email.");
-    } finally {
-      setBusyAction("");
-    }
-  };
-
-  const handleCheckVerifiedClick = async () => {
-    if (busyAction) return;
-    setErrorMsg("");
-    setSuccessMsg("");
-    onClearExternalError?.();
-    setBusyAction("check_verify");
-    try {
-      const verified = await onCheckVerified();
-      if (!verified) {
-        setErrorMsg("Your email is not verified yet. Open the link in your inbox, then tap Check Again.");
-      }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not refresh verification status.");
-    } finally {
-      setBusyAction("");
-    }
-  };
-
-  const handleResendClick = async () => {
-    if (busyAction || resendCooldown > 0) return;
-    setErrorMsg("");
-    setSuccessMsg("");
-    onClearExternalError?.();
-    setBusyAction("resend");
-    try {
-      await onResendVerification();
-      setResendCooldown(30);
-      setSuccessMsg(`Fresh verification email sent to ${pendingVerificationEmail || email}.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not resend verification email.");
     } finally {
       setBusyAction("");
     }
@@ -12662,10 +12631,19 @@ function AuthModal({
                     /* @__PURE__ */ jsxAuth("h1", {
                       id: "auth-modal-title",
                       className: "font-display text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white",
-                      children: mode === "register" ? "Create Shopkeeper Account" : mode === "forgot" ? "Reset Password" : mode === "verify" ? "Verify Your Email" : "Welcome to Sunvale"
+                      children: mode === "register" ? "Create Shopkeeper Account" : mode === "forgot" ? "Reset Password" : "Welcome to Sunvale"
                     })
                   ]
                 })
+              ]
+            }),
+            !online && /* @__PURE__ */ jsxsAuth("div", {
+              role: "status",
+              "data-testid": "auth-offline-banner",
+              className: "flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/35 dark:bg-amber-950/50 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-100",
+              children: [
+                /* @__PURE__ */ jsxAuth(AuthAlertCircle, { className: "h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
+                /* @__PURE__ */ jsxAuth("span", { children: "You are currently offline. Creating a new account, signing in, or resetting a password requires an internet connection." })
               ]
             }),
             reasonNotice && /* @__PURE__ */ jsxsAuth("div", {
@@ -13116,71 +13094,11 @@ function AuthModal({
                 })
               ]
             }),
-            mode === "verify" && /* @__PURE__ */ jsxsAuth("div", {
-              "data-testid": "auth-verify-view",
-              className: "space-y-4",
-              children: [
-                /* @__PURE__ */ jsxsAuth("div", {
-                  className: "neu-card rounded-2xl p-4 space-y-2",
-                  children: [
-                    /* @__PURE__ */ jsxsAuth("div", {
-                      className: "text-xs font-bold text-slate-700 dark:text-slate-200",
-                      children: [
-                        "Verification pending for ",
-                        /* @__PURE__ */ jsxAuth("span", { className: "text-emerald-700 dark:text-emerald-400", children: pendingVerificationEmail || email })
-                      ]
-                    }),
-                    /* @__PURE__ */ jsxAuth("p", {
-                      className: "text-xs leading-relaxed text-slate-600 dark:text-slate-300",
-                      children: "Open the verification link sent to your inbox so Firestore cloud saves, the Park Leaderboard, and Multiplayer rooms can verify your account safely."
-                    })
-                  ]
-                }),
-                /* @__PURE__ */ jsxsAuth("button", {
-                  type: "button",
-                  "data-testid": "auth-check-verified-btn",
-                  disabled: Boolean(busyAction),
-                  onClick: handleCheckVerifiedClick,
-                  className: "clay-btn flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer",
-                  children: [
-                    busyAction === "check_verify" ? /* @__PURE__ */ jsxAuth(AuthLoader2, { className: "h-4 w-4 animate-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsxAuth(AuthRefreshCw, { className: "h-4 w-4", "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsxAuth("span", { children: busyAction === "check_verify" ? "Checking…" : "I've Verified — Continue" })
-                  ]
-                }),
-                /* @__PURE__ */ jsxsAuth("div", {
-                  className: "grid grid-cols-2 gap-2.5",
-                  children: [
-                    /* @__PURE__ */ jsxAuth("button", {
-                      type: "button",
-                      "data-testid": "auth-resend-verify-btn",
-                      disabled: Boolean(busyAction) || resendCooldown > 0,
-                      onClick: handleResendClick,
-                      className: "min-h-[42px] rounded-xl border border-slate-300 dark:border-white/15 bg-white/80 dark:bg-slate-800/80 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-50 cursor-pointer",
-                      children: resendCooldown > 0 ? `Resend (${resendCooldown}s)` : busyAction === "resend" ? "Sending…" : "Resend Email"
-                    }),
-                    /* @__PURE__ */ jsxsAuth("button", {
-                      type: "button",
-                      "data-testid": "auth-signout-pending-btn",
-                      disabled: Boolean(busyAction),
-                      onClick: async () => {
-                        await onSignOutPending();
-                        switchMode("login");
-                      },
-                      className: "flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-500/35 bg-rose-50/80 dark:bg-rose-950/40 px-3 py-2 text-xs font-bold text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-950/70 cursor-pointer",
-                      children: [
-                        /* @__PURE__ */ jsxAuth(AuthLogOut, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
-                        /* @__PURE__ */ jsxAuth("span", { children: "Use Other Account" })
-                      ]
-                    })
-                  ]
-                })
-              ]
-            }),
             /* @__PURE__ */ jsxAuth("div", {
               className: "border-t border-slate-200/80 dark:border-white/10 pt-3.5 text-center",
               children: /* @__PURE__ */ jsxAuth("p", {
                 className: "text-[11px] font-medium text-slate-500 dark:text-slate-400",
-                children: "Your shop inventory, cash, and XP sync permanently to your verified Firebase UID."
+                children: "Your shop inventory, cash, and XP sync permanently under your Firebase account."
               })
             })
           ]
@@ -13266,7 +13184,7 @@ function ProfileModal({ profile, authMeta, onOpenAuth, onSaveProfile, onClose })
                   /* @__PURE__ */ jsx15(ProfileShieldCheck, { className: `h-3.5 w-3.5 ${authMeta.signedIn ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`, "aria-hidden": "true" }),
                   /* @__PURE__ */ jsx15("span", { children: authMeta.providerLabel })
                 ] }),
-                authMeta.signedIn ? /* @__PURE__ */ jsx15("span", { className: `font-semibold ${authMeta.emailVerified ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`, children: authMeta.emailVerified ? "Verified" : "Unverified" }) : /* @__PURE__ */ jsx15("span", { className: "text-amber-700 dark:text-amber-400 font-semibold", children: "Local Preview" })
+                authMeta.signedIn ? /* @__PURE__ */ jsx15("span", { className: "font-semibold text-emerald-700 dark:text-emerald-400", children: "Active Account" }) : /* @__PURE__ */ jsx15("span", { className: "text-amber-700 dark:text-amber-400 font-semibold", children: "Local Preview" })
               ] }),
               authMeta.email && /* @__PURE__ */ jsxs13("div", { className: "flex items-center gap-2 text-slate-600 dark:text-slate-300 truncate", children: [
                 /* @__PURE__ */ jsx15(ProfileMail, { className: "h-3.5 w-3.5 text-slate-400 shrink-0", "aria-hidden": "true" }),
@@ -13837,7 +13755,7 @@ function SettingsModal({ settings, authMeta, pendingSyncCount = 0, isOffline = f
                       /* @__PURE__ */ jsx16(SettingsUserCheck, { className: "h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0", "aria-hidden": "true" }),
                       /* @__PURE__ */ jsx16("span", { children: authMeta.providerLabel })
                     ] }),
-                    /* @__PURE__ */ jsx16("div", { className: "mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate", children: authMeta.signedIn ? `${authMeta.email || "Authenticated"} · ${authMeta.emailVerified ? "Verified" : "Verification pending"}` : "Playing as Guest · Progress is not saved to cloud" })
+                    /* @__PURE__ */ jsx16("div", { className: "mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate", children: authMeta.signedIn ? `${authMeta.email || "Authenticated"} · Active Session` : "Playing as Guest · Progress is not saved to cloud" })
                   ] }),
                   authMeta.signedIn ? (confirmingSignOut ? /* @__PURE__ */ jsxs14("div", { className: "flex items-center gap-2", children: [
                     /* @__PURE__ */ jsx16("button", {
@@ -15332,6 +15250,31 @@ function StatsModal({ profile, shop, onClose }) {
 import { AlertCircle as AppAlertCircle, Download as AppDownload, LogOut as AppLogOut, RefreshCw as AppRefreshCw, Users as AppUsers } from "lucide-react";
 import { jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
 var DEFAULT_SHOP_FURNITURE = createDefaultShopFurniture();
+function isOfflineOrNetworkError(err) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  const lower = raw.toLowerCase();
+  return lower.includes("offline") || lower.includes("network") || lower.includes("unavailable") || lower.includes("failed to get document because the client is offline") || lower.includes("timeout");
+}
+function formatSessionErrorMessage(err) {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  if (raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.error === "string" && parsed.error.length > 0) {
+        if (/permission|insufficient/i.test(parsed.error)) {
+          return `Cloud account permission error on ${parsed.path || "Firestore"}: ${parsed.error}. Confirm updated firestore.rules are deployed to sunvale-shop-tycoon.`;
+        }
+        return parsed.error;
+      }
+    } catch {
+    }
+  }
+  if (/permission|insufficient/i.test(raw)) {
+    return `Cloud account permission error: ${raw}. Confirm updated firestore.rules are deployed to sunvale-shop-tycoon.`;
+  }
+  return raw || "Could not load your Sunvale account. Please retry.";
+}
 function App() {
   const [authReady, setAuthReady] = useState11(false);
   const [authLoading, setAuthLoading] = useState11(false);
@@ -15341,7 +15284,6 @@ function App() {
   const [authInitialMode, setAuthInitialMode] = useState11("login");
   const [authReasonNotice, setAuthReasonNotice] = useState11("");
   const [sessionLoadError, setSessionLoadError] = useState11("");
-  const [pendingVerificationUser, setPendingVerificationUser] = useState11(null);
   const [pendingMenuNav, setPendingMenuNav] = useState11(null);
   const [enteringWorld, setEnteringWorld] = useState11(false);
   const [screenState, setScreenState] = useState11("title");
@@ -15543,8 +15485,8 @@ function App() {
   useEffect6(() => {
     const handleOnline = () => {
       setIsBrowserOnline(true);
-      const user = firebaseUserRef.current;
-      if (user && user.emailVerified && !isPreviewMode) {
+      const user = auth?.currentUser ?? firebaseUserRef.current;
+      if (user && !user.isAnonymous && !isPreviewMode) {
         setIsSyncingQueue(true);
         setSaveStatus("syncing");
         void syncOfflineQueueToFirestore({
@@ -15555,6 +15497,7 @@ function App() {
           applyShopState(res.shop);
           awardedLocalRef.current = new Set(res.profile.claimedMilestones);
           setIsOfflineSession(false);
+          setAccountNotice(null);
           setSaveStatus(res.remainingQueue === 0 ? "synced" : "offline");
           await refreshCachedAndQueue(user.uid);
         }).catch(() => {
@@ -15568,6 +15511,7 @@ function App() {
       setIsBrowserOnline(false);
       if (profileRef.current && !isPreviewMode) {
         setSaveStatus("offline");
+        setAccountNotice("Connection lost — offline mode active. Gameplay changes queue locally until back online.");
       }
     };
     window.addEventListener("online", handleOnline);
@@ -15579,11 +15523,10 @@ function App() {
   }, [applyProfileState, applyShopState, isPreviewMode, refreshCachedAndQueue]);
   const hydrateSignedInSession = useCallback(
     async (firebaseUser) => {
-      if (!auth?.currentUser || firebaseUser.uid !== auth.currentUser.uid || !firebaseUser.emailVerified) {
+      if (!auth?.currentUser || firebaseUser.uid !== auth.currentUser.uid || firebaseUser.isAnonymous) {
         return;
       }
       const sameActiveSession = profileRef.current?.uid === firebaseUser.uid;
-      setPendingVerificationUser(null);
       setAuthReasonNotice("");
       setSessionLoadError("");
       setAuthLoading(true);
@@ -15603,6 +15546,7 @@ function App() {
             user: firebaseUser,
             currentMarketStock: restoredStock
           });
+          clearPendingDisplayName(firebaseUser.uid);
           applyProfileState(syncRes.profile);
           applyShopState(syncRes.shop);
           setMarketStock(restoredStock);
@@ -15611,9 +15555,10 @@ function App() {
           setSaveStatus(syncRes.remainingQueue === 0 ? "synced" : "offline");
           await refreshCachedAndQueue(firebaseUser.uid);
           setIsSyncingQueue(false);
+          setAccountNotice(null);
         } else {
           if (!cachedSnap) {
-            throw new Error("Connect to the internet once on this device to load your Sunvale account.");
+            throw new Error("Offline connection detected. Connect to the internet once on this device to load your Sunvale account.");
           }
           applyProfileState(cachedSnap.profile);
           applyShopState(cachedSnap.shop);
@@ -15622,8 +15567,8 @@ function App() {
           setIsOfflineSession(true);
           setSaveStatus("offline");
           await refreshCachedAndQueue(cachedSnap.uid);
+          setAccountNotice("Offline mode active — restored saved session on this device. Cloud sync paused until online.");
         }
-        setAccountNotice(null);
         setAuthModalOpen(false);
         setMenuOpen((prev) => sameActiveSession ? prev : true);
         setScreenState((prev) => prev === "paused" ? "paused" : "playing");
@@ -15633,7 +15578,7 @@ function App() {
         setIsSyncingQueue(false);
         const rawFallback = await loadCachedAccountByUid(firebaseUser.uid);
         const fallback = rawFallback && rawFallback.uid === firebaseUser.uid && rawFallback.profile?.uid === firebaseUser.uid && rawFallback.shop?.ownerUid === firebaseUser.uid ? rawFallback : null;
-        if (fallback) {
+        if (fallback && isOfflineOrNetworkError(err)) {
           applyProfileState(fallback.profile);
           applyShopState(fallback.shop);
           setMarketStock(resolveCachedMarketStock(fallback));
@@ -15642,6 +15587,7 @@ function App() {
           setSaveStatus("offline");
           await refreshCachedAndQueue(fallback.uid);
           setSessionLoadError("");
+          setAccountNotice("Offline mode active — restored cached account on this device. Cloud sync will resume when online.");
           setAuthModalOpen(false);
           setMenuOpen((prev) => sameActiveSession ? prev : true);
           setScreenState((prev) => prev === "paused" ? "paused" : "playing");
@@ -15651,7 +15597,7 @@ function App() {
           setIsOfflineSession(false);
           setMenuOpen(false);
           setScreenState("title");
-          setSessionLoadError(err instanceof Error ? err.message : "Could not load your Sunvale account. Please retry.");
+          setSessionLoadError(formatSessionErrorMessage(err));
           setAuthInitialMode("login");
           setAuthModalOpen(true);
         }
@@ -15669,36 +15615,14 @@ function App() {
       }
     });
     const unsubscribe = subscribeToAuth(async (firebaseUser) => {
-      firebaseUserRef.current = firebaseUser;
-      if (firebaseUser && !firebaseUser.emailVerified) {
+      await waitForPendingRegistration();
+      const activeUser = firebaseUser ? auth?.currentUser ?? firebaseUser : null;
+      firebaseUserRef.current = activeUser;
+      if (activeUser && !activeUser.isAnonymous) {
         hasShownInitialAuthRef.current = true;
-        setPendingVerificationUser(firebaseUser);
-        applyProfileState(null);
-        applyShopState(null);
-        setCart([]);
-        setMarketStock(createInitialMarketStock());
-        awardedLocalRef.current = /* @__PURE__ */ new Set();
-        setActiveModal(null);
-        setActiveRoom(null);
-        setSessionLoadError("");
-        setIsOfflineSession(false);
-        setAuthLoading(false);
-        setMenuOpen(false);
-        setScreenState("title");
-        setAccountNotice(null);
-        setAuthReasonNotice("Verify your email address using the link sent to your inbox to enter Sunvale.");
-        setAuthInitialMode("verify");
-        setAuthModalOpen(true);
-        await refreshCachedAndQueue();
-        setAuthReady(true);
+        await hydrateSignedInSession(activeUser);
         return;
       }
-      if (firebaseUser && firebaseUser.emailVerified) {
-        hasShownInitialAuthRef.current = true;
-        await hydrateSignedInSession(firebaseUser);
-        return;
-      }
-      setPendingVerificationUser(null);
       applyProfileState(null);
       applyShopState(null);
       setCart([]);
@@ -15880,12 +15804,12 @@ function App() {
       soundEngine.unlockAndSync(settings);
       soundEngine.playUiClick();
       setAuthError(null);
-      setAuthInitialMode(pendingVerificationUser ? "verify" : mode);
+      setAuthInitialMode(mode);
       setAuthReasonNotice(reason);
       setPendingMenuNav(nextMenu);
       setAuthModalOpen(true);
     },
-    [pendingVerificationUser, settings]
+    [settings]
   );
   const handleGoogleAuthSubmit = useCallback(async (rememberMe) => {
     soundEngine.unlockAndSync(settings);
@@ -15893,10 +15817,7 @@ function App() {
   }, [settings]);
   const handleEmailLoginSubmit = useCallback(async ({ email, password, rememberMe }) => {
     soundEngine.unlockAndSync(settings);
-    const user = await loginWithEmail({ email, password, rememberMe });
-    if (user && !user.emailVerified) {
-      setPendingVerificationUser(user);
-    }
+    await loginWithEmail({ email, password, rememberMe });
   }, [settings]);
   const handleEmailRegisterSubmit = useCallback(async ({ fullName, email, password, rememberMe }) => {
     soundEngine.unlockAndSync(settings);
@@ -15905,18 +15826,6 @@ function App() {
   const handleForgotPasswordSubmit = useCallback(async (email) => {
     await sendPasswordReset(email);
   }, []);
-  const handleResendVerificationSubmit = useCallback(async () => {
-    await resendVerificationEmail();
-  }, []);
-  const handleCheckVerifiedSubmit = useCallback(async () => {
-    const refreshed = await refreshAuthUser();
-    if (refreshed && refreshed.emailVerified) {
-      firebaseUserRef.current = refreshed;
-      await hydrateSignedInSession(refreshed);
-      return true;
-    }
-    return false;
-  }, [hydrateSignedInSession]);
   const handleSignOut = useCallback(async () => {
     soundEngine.playUiClick();
     if (activeRoom) {
@@ -15932,7 +15841,6 @@ function App() {
     setCart([]);
     setMarketStock(createInitialMarketStock());
     setIsOfflineSession(false);
-    setPendingVerificationUser(null);
     setPendingMenuNav(null);
     setSessionLoadError("");
     setAuthReasonNotice("");
@@ -16668,10 +16576,10 @@ function App() {
   const handleFootstep = useCallback((sprinting) => {
     soundEngine.playFootstep(sprinting);
   }, []);
-  const isAuthenticatedSession = Boolean(profile && shop && !pendingVerificationUser && !sessionLoadError);
+  const isAuthenticatedSession = Boolean(profile && shop && !sessionLoadError);
   const authMeta = useMemo5(
-    () => getAuthAccountMeta(pendingVerificationUser ?? firebaseUserRef.current),
-    [pendingVerificationUser, profile?.uid]
+    () => getAuthAccountMeta(firebaseUserRef.current),
+    [profile?.uid]
   );
   const currentShopName = shop?.shopName ?? "Shopkeeper's Corner Mart";
   const currentShopLevel = shop?.shopLevel ?? 1;
@@ -16819,7 +16727,6 @@ function App() {
         firebaseConfigured: Boolean(app),
         online: isBrowserOnline,
         theme: settings.theme,
-        pendingVerificationEmail: pendingVerificationUser?.email ?? "",
         reasonNotice: authReasonNotice,
         externalError: authError ?? "",
         sessionError: sessionLoadError,
@@ -16830,11 +16737,10 @@ function App() {
         onEmailLogin: handleEmailLoginSubmit,
         onEmailRegister: handleEmailRegisterSubmit,
         onForgotPassword: handleForgotPasswordSubmit,
-        onResendVerification: handleResendVerificationSubmit,
-        onCheckVerified: handleCheckVerifiedSubmit,
         onRetrySession: () => {
-          if (firebaseUserRef.current) {
-            void hydrateSignedInSession(firebaseUserRef.current);
+          const activeUser = auth?.currentUser ?? firebaseUserRef.current;
+          if (activeUser) {
+            void hydrateSignedInSession(activeUser);
           }
         },
         onSignOutPending: () => void handleSignOut()

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "sunvale-pwa-v2";
+const CACHE_VERSION = "sunvale-pwa-v3";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

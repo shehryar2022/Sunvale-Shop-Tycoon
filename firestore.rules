@@ -16,11 +16,12 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.uid is string && request.auth.uid.size() > 0;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    function isAuthenticated() {
+      return isSignedIn()
+        && (!('firebase' in request.auth.token) || request.auth.token.firebase.sign_in_provider != 'anonymous');
     }
 
     function isValidId(id) {
@@ -28,7 +29,7 @@ service cloud.firestore {
     }
 
     function isOwner(uid) {
-      return isVerified() && request.auth.uid == uid;
+      return isAuthenticated() && request.auth.uid == uid;
     }
 
     // --- Authoritative Wholesale Catalog Pricing & Unlock Rules ---
@@ -463,13 +464,6 @@ service cloud.firestore {
     // Safe field extraction helpers for legacy/returning document repair:
     // Note: map.get(key, default) returns null when the key exists with value null,
     // so these helpers verify type & bounds before trusting existing().
-    function safeExistingUid(d, uid) {
-      return ('uid' in d && d.uid is string && d.uid.size() > 0) ? d.uid : uid;
-    }
-
-    function safeExistingOwnerUid(d, uid) {
-      return ('ownerUid' in d && d.ownerUid is string && d.ownerUid.size() > 0) ? d.ownerUid : uid;
-    }
 
     function hasValidCreatedAt(d) {
       return 'createdAt' in d && d.createdAt is timestamp;
@@ -566,7 +560,7 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidUserProfile(incoming())
-        && incoming().uid == safeExistingUid(existing(), uid)
+        && incoming().uid == uid
         && createdAtPreservedOrBackfilled(incoming(), existing())
         && incoming().schemaVersion >= safeSchemaVersion(existing())
         && incoming().lastSeenAt == request.time
@@ -728,7 +722,7 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidShop(incoming())
-        && incoming().ownerUid == safeExistingOwnerUid(existing(), uid)
+        && incoming().ownerUid == uid
         && createdAtPreservedOrBackfilled(incoming(), existing())
         && incoming().updatedAt == request.time
         && (
@@ -823,15 +817,15 @@ service cloud.firestore {
     }
 
     match /catalog/{productId} {
-      allow get: if isVerified() && isValidId(productId);
-      allow list: if isVerified() && resource.data.available == true;
+      allow get: if isAuthenticated() && isValidId(productId);
+      allow list: if isAuthenticated() && resource.data.available == true;
       allow create, update, delete: if false;
     }
 
     match /transactions/{transactionId} {
-      allow get: if isVerified() && isValidId(transactionId)
+      allow get: if isAuthenticated() && isValidId(transactionId)
         && resource.data.uid == request.auth.uid;
-      allow list: if isVerified() && resource.data.uid == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
       allow create: if isOwner(incoming().uid)
         && isValidId(transactionId)
         && incoming().keys().hasAll(['uid', 'type', 'amount', 'itemCount', 'items', 'idempotencyKey', 'createdAt'])
@@ -900,8 +894,8 @@ service cloud.firestore {
     }
 
     match /leaderboard/{uid} {
-      allow get: if isVerified() && isValidId(uid);
-      allow list: if isVerified() && resource.data.shopLevel >= 1;
+      allow get: if isAuthenticated() && isValidId(uid);
+      allow list: if isAuthenticated() && resource.data.shopLevel >= 1;
       allow create: if isOwner(uid)
         && isValidId(uid)
         && isValidLeaderboardEntry(incoming())
@@ -914,7 +908,7 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && isValidId(uid)
         && isValidLeaderboardEntry(incoming())
-        && incoming().uid == safeExistingUid(existing(), uid)
+        && incoming().uid == uid
         && incoming().updatedAt == request.time
         && (
           // Action 1: Identity or shop signage update (or legacy field cleanup)
@@ -960,15 +954,15 @@ service cloud.firestore {
     match /rooms/{roomId} {
       function room() { return resource.data; }
       function isMember(uid) { return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(uid)); }
-      allow get, list: if isVerified();
-      allow create: if isVerified()
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
         && incoming().hostUid == request.auth.uid
         && incoming().playerCount == 1
         && incoming().capacity is int && incoming().capacity >= 2 && incoming().capacity <= 8
         && incoming().visibility in ['public', 'private']
         && incoming().name is string && incoming().name.size() >= 3 && incoming().name.size() <= 40
         && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
-      allow update: if isVerified() && (
+      allow update: if isAuthenticated() && (
         // heartbeat by any member
         (isMember(request.auth.uid) && request.resource.data.diff(room()).affectedKeys().hasOnly(['lastActive']))
         // host changes settings
@@ -986,37 +980,37 @@ service cloud.firestore {
         || (room().hostUid == request.auth.uid && incoming().playerCount == room().playerCount - 1
             && request.resource.data.diff(room()).affectedKeys().hasOnly(['playerCount']))
       );
-      allow delete: if isVerified() && (room().hostUid == request.auth.uid || (room().playerCount == 1 && isMember(request.auth.uid)));
+      allow delete: if isAuthenticated() && (room().hostUid == request.auth.uid || (room().playerCount == 1 && isMember(request.auth.uid)));
 
       match /members/{uid} {
-        allow get, list: if isVerified();
-        allow create: if isVerified() && uid == request.auth.uid
+        allow get, list: if isAuthenticated();
+        allow create: if isAuthenticated() && uid == request.auth.uid
           && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'joinedAt', 'pwHash'])
           && request.resource.data.uid == uid
           && (get(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount < get(/databases/$(database)/documents/rooms/$(roomId)).data.capacity
               || getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == uid && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount == 1)
           && (!exists(/databases/$(database)/documents/rooms/$(roomId)/secret/pw)
               || request.resource.data.pwHash == get(/databases/$(database)/documents/rooms/$(roomId)/secret/pw).data.hash);
-        allow delete: if isVerified() && (uid == request.auth.uid
+        allow delete: if isAuthenticated() && (uid == request.auth.uid
           || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid);
         allow update: if false;
       }
       match /pos/{uid} {
-        allow read: if isVerified() && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
-        allow create, update: if isVerified() && uid == request.auth.uid
+        allow read: if isAuthenticated() && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+        allow create, update: if isAuthenticated() && uid == request.auth.uid
           && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(uid))
           && request.resource.data.keys().hasOnly(['uid', 'name', 'x', 'y', 'z', 'yaw', 't'])
           && request.resource.data.uid == uid
           && request.resource.data.x is number && request.resource.data.z is number
           && request.resource.data.x > -400 && request.resource.data.x < 400
           && request.resource.data.z > -400 && request.resource.data.z < 400;
-        allow delete: if isVerified() && (uid == request.auth.uid
+        allow delete: if isAuthenticated() && (uid == request.auth.uid
           || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid);
       }
       // Password hash: unreadable by clients; rules compare it server-side via get().
       match /secret/{s} {
         allow read, update, delete: if false;
-        allow create: if isVerified() && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid;
+        allow create: if isAuthenticated() && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid;
       }
     }
   }
