@@ -859,6 +859,7 @@ service cloud.firestore {
             && (incoming().hostUid == room().hostUid || (room().hostUid == request.auth.uid && isMember(incoming().hostUid))))
         // host kicks a member: -1
         || (room().hostUid == request.auth.uid && incoming().playerCount == room().playerCount - 1
+            && incoming().playerCount >= 1
             && request.resource.data.diff(room()).affectedKeys().hasOnly(['playerCount']))
       );
       allow delete: if isVerified() && (room().hostUid == request.auth.uid || (room().playerCount == 1 && isMember(request.auth.uid)));

@@ -32,22 +32,37 @@ const OPERATING_FEE_RATES = {
 const app = express();
 app.use(express.json({ limit: "256kb" }));
 
+// Firebase Web API keys are public client identifiers, not service-account secrets.
+// Keep the environment override for projects that rotate or customize their web config.
 app.get("/firebase-config.js", (_req, res) => {
-  const apiKey = process.env.FIREBASE_API_KEY || "";
-  const config = apiKey
-    ? {
-        apiKey,
-        authDomain: process.env.FIREBASE_AUTH_DOMAIN || "sunvale-shop-tycoon.firebaseapp.com",
-        projectId: process.env.FIREBASE_PROJECT_ID || "sunvale-shop-tycoon",
-        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || "sunvale-shop-tycoon.firebasestorage.app",
-        messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || "1065229779022",
-        appId: process.env.FIREBASE_APP_ID || "1:1065229779022:web:9c1c63c372ea84ea37c31f",
-        measurementId: process.env.FIREBASE_MEASUREMENT_ID || "G-9LCC997PTQ"
-      }
-    : null;
+  const config = {
+    apiKey: process.env.FIREBASE_API_KEY || "AIzaSyATPFktJFXZrr0eqFtJyk3xMzVxSklTl8",
+    authDomain: process.env.FIREBASE_AUTH_DOMAIN || "sunvale-shop-tycoon.firebaseapp.com",
+    projectId: process.env.FIREBASE_PROJECT_ID || "sunvale-shop-tycoon",
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || "sunvale-shop-tycoon.firebasestorage.app",
+    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || "1065229779022",
+    appId: process.env.FIREBASE_APP_ID || "1:1065229779022:web:9c1c63c372ea84ea37c31f",
+    measurementId: process.env.FIREBASE_MEASUREMENT_ID || "G-9LCC997PTQ"
+  };
   res.type("application/javascript");
   res.setHeader("Cache-Control", "no-store");
   res.send(`window.__FIREBASE_CONFIG__ = ${JSON.stringify(config)};`);
+});
+
+app.get("/api/version", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    version: process.env.VERCEL_GIT_COMMIT_SHA || process.env.APP_VERSION || "dev"
+  });
+});
+
+app.get("/sw.js", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  next();
+});
+app.get("/manifest.json", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-cache");
+  next();
 });
 
 app.post("/api/market/validate-checkout", (req, res) => {
@@ -150,11 +165,20 @@ app.post("/api/shop/validate-sale", (req, res) => {
   });
 });
 
-app.use(express.static(__dirname, { index: "index.html" }));
-
-app.get("*", (_req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+// Only expose the application shell and explicit public PWA assets.
+// Do not publish server source, Firestore rules, package metadata, or env examples.
+const publicPaths = new Set(["/", "/index.html", "/manifest.json", "/sw.js", "/pwa.js"]);
+app.use((req, res, next) => {
+  let pathname = req.path;
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    return res.sendStatus(400);
+  }
+  if (publicPaths.has(pathname) || pathname.startsWith("/icons/")) return next();
+  return res.sendStatus(404);
 });
+app.use(express.static(__dirname, { index: "index.html", dotfiles: "ignore" }));
 
 app.listen(PORT, HOST, () => {
   console.log(`Sunvale Shop Tycoon listening on http://${HOST}:${PORT}`);

@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "Sunvale Shop Tycoon",
+  "short_name": "Shop Tycoon",
+  "description": "Explore Sunvale City, run your shop and build your business.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icons/shop-tycoon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
