@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>Sunvale Shop Tycoon</title>
 <meta name="description" content="A low-poly 3D shop tycoon game: explore Sunvale City, run your own shop, and climb the global business leaderboard." />
+<meta name="theme-color" content="#0f172a" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/svg+xml" href="/icons/shop-tycoon.svg" />
 <meta property="og:title" content="Sunvale Shop Tycoon" />
 <meta property="og:description" content="A low-poly 3D shop tycoon game: explore Sunvale City, run your own shop, and climb the global business leaderboard." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -176,6 +179,7 @@
 }
 </script>
 <script src="/firebase-config.js"></script>
+<script src="/pwa.js" defer></script>
 </head>
 <body data-state="title">
 <div id="root"></div>
@@ -612,36 +616,75 @@ function watchRooms(cb, onErr) {
 }
 var watchRoom = (id, cb) => db ? onSnapshot(rd(id), (s) => cb(s.exists() ? { id, ...s.data() } : null)) : () => {};
 var watchMembers = (id, cb) => db ? onSnapshot(collection(db, "rooms", id, "members"), (s) => cb(s.docs.map((d) => d.data()))) : () => {};
-var POSE_MS = 400;
+// Firestore is the low-frequency fallback transport for small rooms. Keep writes
+// bounded on the free tier; remote characters are interpolated between snapshots.
+var POSE_MS = 1e3;
 var POSE_STALE_MS = 6e3;
 function startWorldSync(engine, roomId) {
   if (!db || !auth?.currentUser) return () => {};
   const u = me();
   const pose = doc(db, "rooms", roomId, "pos", u.uid);
-  let last = "";
+  let lastKey = "";
+  let lastSentAt = 0;
+  let latestRemotePlayers = [];
+
   const send = () => {
     if (document.hidden || !navigator.onLine) return;
     const p = engine.getLocalPose();
-    const k = [p.x, p.z, p.yaw].map((n) => n.toFixed(1)).join();
-    if (k === last && Date.now() % 4e3 > POSE_MS) return;
-    last = k;
-    setDoc(pose, { uid: u.uid, name: u.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(2), t: Date.now() }).catch(() => {
+    const now = Date.now();
+    const key = [p.x, p.z, p.yaw].map((n) => Number(n).toFixed(1)).join(",");
+    const unchanged = key === lastKey;
+    if (unchanged && now - lastSentAt < 4e3) return;
+    if (!unchanged && now - lastSentAt < POSE_MS) return;
+    lastKey = key;
+    lastSentAt = now;
+    setDoc(pose, {
+      uid: u.uid,
+      name: u.name,
+      x: +p.x.toFixed(2),
+      y: +p.y.toFixed(2),
+      z: +p.z.toFixed(2),
+      yaw: +p.yaw.toFixed(2),
+      t: now
+    }).catch((error) => {
+      console.warn("Multiplayer position update failed:", error);
     });
   };
-  const timer = setInterval(send, POSE_MS);
-  const unsub = onSnapshot(collection(db, "rooms", roomId, "pos"), (s) => {
+
+  const renderFreshRemotePlayers = () => {
     const now = Date.now();
-    engine.setRemotePlayers(s.docs.map((d) => d.data()).filter((p) => p.uid !== u.uid && now - p.t < POSE_STALE_MS));
-  });
-  const prune = setInterval(() => {
-  }, 1e3);
+    engine.setRemotePlayers(
+      latestRemotePlayers.filter((p) =>
+        p.uid !== u.uid && Number.isFinite(p.t) && now - p.t < POSE_STALE_MS
+      )
+    );
+  };
+
+  const timer = setInterval(send, POSE_MS);
+  const unsub = onSnapshot(
+    collection(db, "rooms", roomId, "pos"),
+    (snapshot) => {
+      latestRemotePlayers = snapshot.docs.map((d) => d.data());
+      renderFreshRemotePlayers();
+    },
+    (error) => console.warn("Multiplayer position listener failed:", error)
+  );
+
+  // Keep room discovery alive while the player is in the shared world, and
+  // actually prune stale remote poses even when no new Firestore snapshot arrives.
+  const prune = setInterval(renderFreshRemotePlayers, 1e3);
+  const roomHeartbeat = setInterval(() => {
+    if (!document.hidden && navigator.onLine) void heartbeat(roomId);
+  }, 30e3);
+  void heartbeat(roomId);
+
   return () => {
     clearInterval(timer);
     clearInterval(prune);
+    clearInterval(roomHeartbeat);
     unsub();
     engine.clearRemotePlayers();
-    deleteDoc(pose).catch(() => {
-    });
+    deleteDoc(pose).catch(() => {});
   };
 }
 
