@@ -98,6 +98,25 @@ service cloud.firestore {
         : -1;
     }
 
+    // The client uses a deterministic shared daily wholesale price. Keep its full
+    // rounded range bounded here while preserving the catalog's base value separately.
+    function validDailyWholesalePrice(pid, unitPrice) {
+      return unitPrice is int && (
+        (pid == 'prod_apple_crate' && unitPrice >= 16 && unitPrice <= 21)
+        || (pid == 'prod_citrus_box' && unitPrice >= 19 && unitPrice <= 25)
+        || (pid == 'prod_vine_tomato' && unitPrice >= 14 && unitPrice <= 18)
+        || (pid == 'prod_sourdough' && unitPrice >= 11 && unitPrice <= 14)
+        || (pid == 'prod_brioche_box' && unitPrice >= 18 && unitPrice <= 23)
+        || (pid == 'prod_espresso_tin' && unitPrice >= 26 && unitPrice <= 35)
+        || (pid == 'prod_cedar_candle' && unitPrice >= 21 && unitPrice <= 28)
+        || (pid == 'prod_ceramic_vase' && unitPrice >= 40 && unitPrice <= 52)
+        || (pid == 'prod_picnic_throw' && unitPrice >= 48 && unitPrice <= 63)
+        || (pid == 'prod_desk_fan' && unitPrice >= 35 && unitPrice <= 46)
+        || (pid == 'prod_desk_lamp' && unitPrice >= 75 && unitPrice <= 98)
+        || (pid == 'prod_mini_speaker' && unitPrice >= 97 && unitPrice <= 127)
+      );
+    }
+
     // A sale's unit price must equal the shop's own price for that SKU, clamped to the
     // catalog max (the client does Math.min(maxRetail, Math.round(price))), or the
     // suggested retail price when the shop has no price set.
@@ -281,11 +300,11 @@ service cloud.firestore {
            && items[idx].productId is string
            && items[idx].quantity is int
            && items[idx].quantity >= 1
-           && items[idx].quantity <= 40
+           && items[idx].quantity <= 200
            && catalogPrice(items[idx].productId) > 0
-           && items[idx].unitPrice == catalogPrice(items[idx].productId)
+           && validDailyWholesalePrice(items[idx].productId, items[idx].unitPrice)
            && playerLevel >= catalogUnlockLevel(items[idx].productId)
-           ? items[idx].quantity * catalogPrice(items[idx].productId)
+           ? items[idx].quantity * items[idx].unitPrice
            : -999999)
         : 0;
     }
@@ -301,6 +320,22 @@ service cloud.firestore {
         + lineCost(items, 2, playerLevel) + lineCost(items, 3, playerLevel)
         + lineCost(items, 4, playerLevel) + lineCost(items, 5, playerLevel)
         + lineCost(items, 6, playerLevel) + lineCost(items, 7, playerLevel);
+    }
+
+    function lineBaseValue(items, idx) {
+      return idx < items.size() && items[idx] is map
+        && items[idx].productId is string
+        && items[idx].quantity is int && items[idx].quantity >= 1 && items[idx].quantity <= 200
+        && catalogPrice(items[idx].productId) > 0
+        ? items[idx].quantity * catalogPrice(items[idx].productId)
+        : 0;
+    }
+
+    function computedOrderBaseValue(items) {
+      return lineBaseValue(items, 0) + lineBaseValue(items, 1)
+        + lineBaseValue(items, 2) + lineBaseValue(items, 3)
+        + lineBaseValue(items, 4) + lineBaseValue(items, 5)
+        + lineBaseValue(items, 6) + lineBaseValue(items, 7);
     }
 
     function computedOrderQty(items) {
@@ -698,7 +733,7 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.uid == uid
             && getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount == existing().cash - incoming().cash
             && totalProductUnits(incoming().bag) == totalProductUnits(existing().get('bag', {})) + getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.itemCount
-            && bagValue(incoming().bag) - bagValue(existing().get('bag', {})) == getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.amount
+            && bagValue(incoming().bag) - bagValue(existing().get('bag', {})) == computedOrderBaseValue(getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.items)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'cash', 'bag', 'lastTxId', 'schemaVersion', 'lastSeenAt'
             ])
@@ -918,7 +953,7 @@ service cloud.firestore {
             && incoming().items.size() >= 1
             && incoming().items.size() <= 8
             && incoming().amount is number && incoming().amount > 0
-            && incoming().itemCount is int && incoming().itemCount >= 1 && incoming().itemCount <= 40
+            && incoming().itemCount is int && incoming().itemCount >= 1 && incoming().itemCount <= 200
             && incoming().amount == computedOrderCost(
               incoming().items,
               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('playerLevel', 1)
@@ -1100,8 +1135,11 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'joinedAt', 'pwHash', 'plotIndex'])
           && request.resource.data.uid == uid
           && (!('plotIndex' in request.resource.data) || (request.resource.data.plotIndex is int && request.resource.data.plotIndex >= 0 && request.resource.data.plotIndex <= 4))
-          && (get(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount < get(/databases/$(database)/documents/rooms/$(roomId)).data.capacity
-              || getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == uid && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount == 1)
+          && ((exists(/databases/$(database)/documents/rooms/$(roomId))
+                && get(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount < get(/databases/$(database)/documents/rooms/$(roomId)).data.capacity)
+              || (existsAfter(/databases/$(database)/documents/rooms/$(roomId))
+                && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == uid
+                && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount == 1))
           && (!exists(/databases/$(database)/documents/rooms/$(roomId)/secret/pw)
               || request.resource.data.pwHash == get(/databases/$(database)/documents/rooms/$(roomId)/secret/pw).data.hash);
         allow delete: if isAuthenticated() && (uid == request.auth.uid
