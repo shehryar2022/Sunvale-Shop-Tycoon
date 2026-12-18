@@ -9,6 +9,10 @@
 <meta property="og:description" content="A low-poly 3D shop tycoon game: explore Sunvale City, run your own shop, and climb the global business leaderboard." />
 <link rel="manifest" href="/manifest.json" />
 <meta name="theme-color" content="#059669" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="format-detection" content="telephone=no" />
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png" />
 <link rel="icon" href="/icons/icon-512.png" sizes="512x512" type="image/png" />
@@ -53,13 +57,17 @@
   #root {
     width: 100%;
     height: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
     font-family: var(--font-body);
     background-color: #0f172a;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
     user-select: none;
     touch-action: none;
   }
@@ -78,93 +86,114 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Apple Liquid Glass Design System (zero Claymorphism) */
+/* Unified Apple Liquid Glass Design System (zero Claymorphism) */
 .glass-hud {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.56) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(22px) saturate(170%);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.72) 0%, rgba(224, 242, 254, 0.56) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.68),
-    inset 0 -1px 0 rgba(15, 23, 42, 0.05),
-    0 12px 32px -12px rgba(15, 23, 42, 0.2);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.08),
+    0 10px 28px -10px rgba(15, 23, 42, 0.24);
 }
 
 .dark .glass-hud {
-  background: linear-gradient(155deg, rgba(15, 23, 42, 0.62) 0%, rgba(15, 23, 42, 0.48) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(160deg, rgba(28, 52, 86, 0.62) 0%, rgba(12, 22, 40, 0.58) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 rgba(2, 6, 23, 0.35),
-    0 14px 34px -12px rgba(2, 6, 23, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.4),
+    0 14px 34px -12px rgba(2, 6, 23, 0.58);
 }
 
 .glass-dark {
-  background: linear-gradient(155deg, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.62) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: linear-gradient(160deg, rgba(22, 44, 76, 0.76) 0%, rgba(10, 20, 36, 0.68) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
     0 16px 36px -12px rgba(2, 6, 23, 0.52);
 }
 
 .glass-panel {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.82) 0%, rgba(248, 250, 252, 0.68) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(26px) saturate(175%);
-  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  background: linear-gradient(162deg, rgba(255, 255, 255, 0.84) 0%, rgba(236, 246, 255, 0.72) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.78),
-    0 24px 56px -18px rgba(15, 23, 42, 0.24);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.86),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.08),
+    0 24px 54px -16px rgba(10, 25, 50, 0.32);
 }
 
 .dark .glass-panel {
-  background: linear-gradient(160deg, rgba(15, 23, 42, 0.74) 0%, rgba(15, 23, 42, 0.6) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: linear-gradient(162deg, rgba(24, 44, 74, 0.78) 0%, rgba(10, 18, 34, 0.74) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 28px 60px -18px rgba(2, 6, 23, 0.68);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 28px 60px -18px rgba(2, 6, 23, 0.7);
 }
 
 .neu-card {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(241, 245, 249, 0.48) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.58);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.68) 0%, rgba(232, 244, 255, 0.52) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(12px) saturate(155%);
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 8px 20px -10px rgba(15, 23, 42, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 8px 20px -10px rgba(15, 23, 42, 0.14);
 }
 
 .dark .neu-card {
-  background: linear-gradient(155deg, rgba(30, 41, 59, 0.52) 0%, rgba(15, 23, 42, 0.44) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(160deg, rgba(36, 58, 92, 0.54) 0%, rgba(15, 24, 44, 0.5) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
     0 10px 24px -12px rgba(2, 6, 23, 0.5);
 }
 
 .glass-btn {
   position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(14px) saturate(160%);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1.5px solid rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
     0 8px 20px -8px rgba(15, 23, 42, 0.26);
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease, background-color 140ms ease, opacity 140ms ease;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 120ms ease, background-color 120ms ease, opacity 120ms ease;
 }
 
 .glass-btn:hover:not(:disabled) {
   transform: translateY(-1px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
     0 12px 26px -10px rgba(15, 23, 42, 0.32);
 }
 
 .glass-btn:active:not(:disabled) {
-  transform: translateY(0.5px) scale(0.985);
+  transform: translateY(0.5px) scale(0.975);
+}
+
+/* Lighter blur radii on touch/mobile GPUs to reduce overdraw stutter while keeping crisp Liquid Glass feel */
+@media (pointer: coarse) {
+  .glass-panel {
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+  }
+  .glass-hud, .lg-capsule, .lg-cam-seg {
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+  }
+  .lg-pill-btn, .lg-circle-btn, .lg-zoom-pill, .neu-card, .glass-btn {
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+  }
+  .lg-joystick {
+    backdrop-filter: blur(8px) saturate(135%);
+    -webkit-backdrop-filter: blur(8px) saturate(135%);
+  }
 }
 
 /* Pure CSS Apple Liquid Glass backdrop shown behind Login & Main Menu (no active 3D city) */
@@ -185,19 +214,34 @@
 }
 
 .safe-hud-pad {
-  padding-top: max(0.625rem, env(safe-area-inset-top));
-  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   padding-left: max(0.625rem, env(safe-area-inset-left));
   padding-right: max(0.625rem, env(safe-area-inset-right));
 }
 
 @media (min-width: 640px) {
   .safe-hud-pad {
-    padding-top: max(0.875rem, env(safe-area-inset-top));
-    padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
     padding-left: max(1rem, env(safe-area-inset-left));
     padding-right: max(1rem, env(safe-area-inset-right));
   }
+}
+
+.modal-safe-pad {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+/* Smooth scrolling inside modal content while locking outer viewport */
+.glass-panel .overflow-y-auto,
+.glass-panel .overflow-auto {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 /* Reference-Matched Apple Liquid Glass Gameplay HUD */
@@ -559,10 +603,35 @@ function formatKeyCodeLabel(code) {
   if (code === "ShiftLeft" || code === "ShiftRight") return "Shift";
   return code;
 }
+function detectRecommendedGraphicsQuality() {
+  try {
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+    const isMobileUa = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+    const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches;
+    const shortSide = typeof window !== "undefined" ? Math.min(window.innerWidth || 1280, window.innerHeight || 720) : 720;
+    const mem = typeof navigator !== "undefined" && typeof navigator.deviceMemory === "number" ? navigator.deviceMemory : null;
+    const cores = typeof navigator !== "undefined" && typeof navigator.hardwareConcurrency === "number" ? navigator.hardwareConcurrency : null;
+    if ((isMobileUa || coarse) && ((mem !== null && mem <= 2) || (cores !== null && cores <= 4 && shortSide <= 540))) {
+      return "low";
+    }
+    if (isMobileUa || (coarse && shortSide <= 900)) {
+      return "balanced";
+    }
+  } catch {
+  }
+  return "high";
+}
 function loadGameSettings() {
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_SETTINGS_KEY);
-    if (!raw) return sanitizeGameSettings(null);
+    if (!raw) {
+      const rec = detectRecommendedGraphicsQuality();
+      return sanitizeGameSettings({
+        ...DEFAULT_GAME_SETTINGS,
+        graphicsQuality: rec,
+        shadowsEnabled: rec !== "low"
+      });
+    }
     const parsed = JSON.parse(raw);
     return sanitizeGameSettings(parsed);
   } catch {
@@ -1243,10 +1312,11 @@ function watchRooms(cb, onErr) {
     onErr
   );
 }
-var watchRoom = (id, cb) => db ? onSnapshot(rd(id), (s) => cb(s.exists() ? { id, ...s.data() } : null)) : () => {};
-var watchMembers = (id, cb) => db ? onSnapshot(collection(db, "rooms", id, "members"), (s) => cb(s.docs.map((d) => d.data()))) : () => {};
-var POSE_MS = 400;
-var POSE_STALE_MS = 6e3;
+var watchRoom = (id, cb) => db ? onSnapshot(rd(id), (s) => cb(s.exists() ? { id, ...s.data() } : null), () => {}) : () => {};
+var watchMembers = (id, cb) => db ? onSnapshot(collection(db, "rooms", id, "members"), (s) => cb(s.docs.map((d) => d.data())), () => {}) : () => {};
+var POSE_MS = 420;
+var POSE_HEARTBEAT_MS = 4500;
+var POSE_STALE_MS = 6500;
 async function syncRoomLook(roomId, style) {
   if (!db || !auth?.currentUser || !roomId || !style) return;
   const uid = auth.currentUser.uid;
@@ -1276,10 +1346,15 @@ function startWorldSync(engine, roomId) {
   if (!db || !auth?.currentUser) return () => {};
   const u = me();
   const pose = doc(db, "rooms", roomId, "pos", u.uid);
-  let last = "";
+  let lastKey = "";
+  let lastSentAt = 0;
+  let lastX = NaN;
+  let lastZ = NaN;
+  let lastYaw = NaN;
   let latestPoses = [];
   let latestLooks = {};
   const pushRemotePoses = () => {
+    if (document.hidden) return;
     const now = Date.now();
     engine.setRemotePlayers(
       latestPoses
@@ -1287,23 +1362,33 @@ function startWorldSync(engine, roomId) {
         .map((p) => ({ ...p, look: latestLooks[p.uid] || null }))
     );
   };
-  const send = () => {
+  const send = (force = false) => {
     if (document.hidden || !navigator.onLine) return;
+    const now = Date.now();
     const p = engine.getLocalPose();
+    const moved = Number.isNaN(lastX) || Math.hypot(p.x - lastX, p.z - lastZ) >= 0.05 || Math.abs(p.yaw - lastYaw) >= 0.06;
     const k = [p.x, p.y, p.z, p.yaw].map((n) => n.toFixed(1)).join();
-    if (k === last && Date.now() % 4e3 > POSE_MS) return;
-    last = k;
-    setDoc(pose, { uid: u.uid, name: u.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(2), t: Date.now() }).catch(() => {
+    if (!force && !moved && k === lastKey && now - lastSentAt < POSE_HEARTBEAT_MS) return;
+    lastKey = k;
+    lastX = p.x;
+    lastZ = p.z;
+    lastYaw = p.yaw;
+    lastSentAt = now;
+    setDoc(pose, { uid: u.uid, name: u.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(2), t: now }).catch(() => {
     });
   };
-  send();
+  send(true);
   const initialLook = engine.getLocalCharacterStyle?.();
   if (initialLook) syncRoomLook(roomId, initialLook);
-  const timer = setInterval(send, POSE_MS);
-  const unsub = onSnapshot(collection(db, "rooms", roomId, "pos"), (s) => {
-    latestPoses = s.docs.map((d) => d.data());
-    pushRemotePoses();
-  });
+  const timer = setInterval(() => send(false), POSE_MS);
+  const unsub = onSnapshot(
+    collection(db, "rooms", roomId, "pos"),
+    (s) => {
+      latestPoses = s.docs.map((d) => d.data());
+      pushRemotePoses();
+    },
+    () => {}
+  );
   let unsubLooks = () => {};
   try {
     unsubLooks = onSnapshot(
@@ -1321,13 +1406,16 @@ function startWorldSync(engine, roomId) {
     );
   } catch {
   }
-  const prune = setInterval(pushRemotePoses, 1e3);
+  const prune = setInterval(pushRemotePoses, 1500);
+  const handleOnline = () => send(true);
   const handlePageHide = () => {
     deleteDoc(pose).catch(() => {
     });
   };
+  window.addEventListener("online", handleOnline);
   window.addEventListener("pagehide", handlePageHide);
   return () => {
+    window.removeEventListener("online", handleOnline);
     window.removeEventListener("pagehide", handlePageHide);
     clearInterval(timer);
     clearInterval(prune);
@@ -1739,12 +1827,12 @@ function MultiplayerSkylineSvg() {
 function WhatsNewModal({ onClose }) {
   return /* @__PURE__ */ jsx("div", {
     "data-testid": "whats-new-modal",
-    className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs",
+    className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 modal-safe-pad backdrop-blur-xs",
     role: "dialog",
     "aria-modal": "true",
     "aria-labelledby": "whats-new-title",
     children: /* @__PURE__ */ jsxs("div", {
-      className: "glass-panel flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100",
+      className: "glass-panel flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100",
       children: [
         /* @__PURE__ */ jsxs("div", {
           className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4",
@@ -2725,7 +2813,7 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
           /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Create a room to invite friends into Sunvale City." })
         ]
       }) : /* @__PURE__ */ jsx("ul", {
-        className: "max-h-[42vh] space-y-2.5 overflow-y-auto pr-1",
+        className: "max-h-[42dvh] space-y-2.5 overflow-y-auto pr-1",
         children: list.map((r) => {
           const isFull = r.playerCount >= r.capacity;
           return /* @__PURE__ */ jsxs("li", {
@@ -8187,11 +8275,11 @@ function BagModal({ bag, bagCapacity, onGoToShop, onClose }) {
   return /* @__PURE__ */ jsx3(
     "div",
     {
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "bag-modal-title",
-      children: /* @__PURE__ */ jsxs3("div", { className: "glass-panel flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxs3("div", { className: "glass-panel flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxs3("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-5 sm:px-6 py-4", children: [
           /* @__PURE__ */ jsxs3("div", { className: "flex items-center gap-3", children: [
             /* @__PURE__ */ jsx3("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300", children: /* @__PURE__ */ jsx3(Backpack, { className: "h-5 w-5", "aria-hidden": "true" }) }),
@@ -8401,11 +8489,11 @@ function FullMapModal({
     "div",
     {
       "data-testid": "full-map-modal",
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-2.5 sm:p-5",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "full-map-title",
-      children: /* @__PURE__ */ jsxs5("div", { className: "glass-panel flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxs5("div", { className: "glass-panel flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxs5("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-5 sm:px-6 py-4", children: [
           /* @__PURE__ */ jsxs5("div", { className: "flex items-center gap-3 min-w-0", children: [
             /* @__PURE__ */ jsx5("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-400", children: /* @__PURE__ */ jsx5(Compass, { className: "h-5 w-5", "aria-hidden": "true" }) }),
@@ -12827,9 +12915,11 @@ var InputHub = class {
     };
     const activeTouches = new Map();
     let lastPinchDist = null;
+    let dragPointerId = null;
     const clearAll = () => {
       this.keys.clear();
       this.dragging = false;
+      dragPointerId = null;
       activeTouches.clear();
       lastPinchDist = null;
       this.joystickVec = { x: 0, z: 0 };
@@ -12846,10 +12936,13 @@ var InputHub = class {
           const pts = [...activeTouches.values()];
           lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
           this.dragging = false;
+          dragPointerId = null;
           return;
         }
+        if (activeTouches.size > 2) return;
       }
       this.dragging = true;
+      dragPointerId = e.pointerId;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
     };
@@ -12860,13 +12953,14 @@ var InputHub = class {
           const pts = [...activeTouches.values()];
           const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
           if (lastPinchDist !== null) {
-            this.pendingZoomDelta += (lastPinchDist - dist) * 0.045 * this.cameraSensitivity;
+            const rawZoom = (lastPinchDist - dist) * 0.045 * this.cameraSensitivity;
+            this.pendingZoomDelta += Math.max(-2.5, Math.min(2.5, rawZoom));
           }
           lastPinchDist = dist;
           return;
         }
       }
-      if (!this.dragging) return;
+      if (!this.dragging || e.pointerId !== dragPointerId) return;
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
@@ -12881,9 +12975,18 @@ var InputHub = class {
         if (activeTouches.size < 2) {
           lastPinchDist = null;
         }
+        if (activeTouches.size === 1) {
+          const [remId, remPt] = activeTouches.entries().next().value;
+          this.dragging = true;
+          dragPointerId = remId;
+          this.lastPointerX = remPt.x;
+          this.lastPointerY = remPt.y;
+          return;
+        }
       }
-      if (activeTouches.size === 0) {
+      if (e.pointerId === dragPointerId || activeTouches.size === 0) {
         this.dragging = false;
+        dragPointerId = null;
       }
     };
     const onWheel = (e) => {
@@ -14252,6 +14355,11 @@ var GameEngine = class {
     this.contextLost = false;
     this.tick = () => {
       if (this.disposed || this.contextLost) return;
+      if (document.hidden) {
+        this.lastTickTime = performance.now();
+        this.frameId = window.setTimeout(this.tick, 350);
+        return;
+      }
       const now = performance.now();
       const rawDt = (now - this.lastTickTime) / 1e3;
       this.lastTickTime = now;
@@ -14440,28 +14548,31 @@ var GameEngine = class {
     this.mountEl = mountEl;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareGl();
+    const initialQuality = detectRecommendedGraphicsQuality();
+    const initMaxRatio = initialQuality === "high" ? 2 : initialQuality === "balanced" ? 1.25 : 1;
     const width = Math.max(1, mountEl.clientWidth || window.innerWidth);
     const height = Math.max(1, mountEl.clientHeight || window.innerHeight);
     this.renderer = new THREE12.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: "high-performance"
+      antialias: !this.isSoftwareGl && initialQuality !== "low",
+      powerPreference: initialQuality === "high" ? "high-performance" : "default"
     });
     this.renderer.outputColorSpace = THREE12.SRGBColorSpace;
     this.renderer.toneMapping = THREE12.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, initMaxRatio));
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE12.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && initialQuality !== "low";
+    this.renderer.shadowMap.type = initialQuality === "high" ? THREE12.PCFSoftShadowMap : THREE12.PCFShadowMap;
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
+    this.renderer.domElement.style.touchAction = "none";
     this.renderer.domElement.setAttribute("data-testid", "game-canvas");
     mountEl.appendChild(this.renderer.domElement);
     this.scene = new THREE12.Scene();
     this.scene.background = _daySky.clone();
-    this.scene.fog = new THREE12.FogExp2(12248829, 52e-4);
-    this.camera = new THREE12.PerspectiveCamera(54, width / height, 0.5, 290);
+    this.scene.fog = new THREE12.FogExp2(12248829, initialQuality === "low" ? 68e-4 : 52e-4);
+    this.camera = new THREE12.PerspectiveCamera(54, width / height, 0.5, initialQuality === "low" ? 195 : initialQuality === "balanced" ? 240 : 290);
     const pmrem = new THREE12.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
@@ -14470,8 +14581,10 @@ var GameEngine = class {
     this.scene.add(hemiLight);
     const sunLight = new THREE12.DirectionalLight(16776171, 1.85);
     sunLight.position.set(36, 52, 28);
-    sunLight.castShadow = !this.isSoftwareGl;
-    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.castShadow = !this.isSoftwareGl && initialQuality !== "low";
+    const initShadowSize = initialQuality === "high" ? 1024 : 512;
+    this.currentShadowMapSize = initShadowSize;
+    sunLight.shadow.mapSize.set(initShadowSize, initShadowSize);
     sunLight.shadow.camera.near = 10;
     sunLight.shadow.camera.far = 160;
     const d = 58;
@@ -14983,11 +15096,30 @@ var GameEngine = class {
       this.hemiLight.intensity = 0.85;
     }
     if (this.isSoftwareGl) return;
-    const maxRatio = settings.graphicsQuality === "high" ? 2 : settings.graphicsQuality === "balanced" ? 1.35 : 1;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxRatio));
-    const shadowsOn = settings.shadowsEnabled && settings.graphicsQuality !== "low";
+    const q = settings.graphicsQuality;
+    const maxRatio = q === "high" ? 2 : q === "balanced" ? 1.25 : 1;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
+    const shadowsOn = settings.shadowsEnabled && q !== "low";
     this.renderer.shadowMap.enabled = shadowsOn;
+    this.renderer.shadowMap.type = q === "high" ? THREE12.PCFSoftShadowMap : THREE12.PCFShadowMap;
     this.sunLight.castShadow = shadowsOn;
+    const targetShadowSize = q === "high" ? 1024 : 512;
+    if (shadowsOn && this.currentShadowMapSize !== targetShadowSize) {
+      this.currentShadowMapSize = targetShadowSize;
+      if (this.sunLight.shadow.map) {
+        this.sunLight.shadow.map.dispose();
+        this.sunLight.shadow.map = null;
+      }
+      this.sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
+    }
+    const targetFar = q === "low" ? 195 : q === "balanced" ? 240 : 290;
+    if (this.camera.far !== targetFar) {
+      this.camera.far = targetFar;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.scene.fog instanceof THREE12.FogExp2) {
+      this.scene.fog.density = q === "low" ? 68e-4 : 52e-4;
+    }
     this.renderer.shadowMap.needsUpdate = true;
     this.handleResize();
   }
@@ -15209,7 +15341,9 @@ var GameEngine = class {
       const pose = this.sampleTrafficPose(tv.dist, tv.lane, tv.dir);
       tv.rig.group.position.set(pose.x, 0.085, pose.z);
       tv.rig.group.rotation.y = pose.yaw;
-      tv.rig.updateMotion(dt, activeSpeed, elapsed, tv.phase);
+      if (this.mode !== "playing" || Math.hypot(pose.x - this.playerX, pose.z - this.playerZ) < 75) {
+        tv.rig.updateMotion(dt, activeSpeed, elapsed, tv.phase);
+      }
     }
   }
   sampleTrafficPose(dist, L, dir) {
@@ -15820,7 +15954,7 @@ function GameHUD({
           role: "application",
           "aria-label": "Virtual movement joystick",
           "data-testid": "mobile-joystick",
-          className: "lg-joystick relative flex h-[112px] w-[112px] max-[420px]:h-[96px] max-[420px]:w-[96px] max-h-[26vh] items-center justify-center rounded-full touch-none select-none",
+          className: "lg-joystick relative flex aspect-square h-[112px] w-[112px] max-[420px]:h-[96px] max-[420px]:w-[96px] max-h-[26dvh] items-center justify-center rounded-full touch-none select-none",
           children: [
             /* @__PURE__ */ jsx9("div", { className: "pointer-events-none h-[56%] w-[56%] rounded-full border border-white/60 bg-white/10" }),
             /* @__PURE__ */ jsx9(
@@ -16358,11 +16492,11 @@ function LeaderboardModal({
   return /* @__PURE__ */ jsx10(
     "div",
     {
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "leaderboard-modal-title",
-      children: /* @__PURE__ */ jsxs8("div", { className: "glass-panel flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxs8("div", { className: "glass-panel flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxs8("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-5 sm:px-6 py-4", children: [
           /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-3", children: [
             /* @__PURE__ */ jsx10("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-400", children: /* @__PURE__ */ jsx10(Trophy2, { className: "h-5 w-5", "aria-hidden": "true" }) }),
@@ -16735,7 +16869,7 @@ function MarketModal({
   return /* @__PURE__ */ jsx12(
     "div",
     {
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-2 sm:p-4",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "market-modal-title",
@@ -17293,7 +17427,7 @@ function PauseModal({
     "div",
     {
       "data-testid": "pause-modal",
-      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4",
+      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "pause-modal-title",
@@ -18331,11 +18465,11 @@ function TasksModal({ profile, shop, onClose }) {
     "div",
     {
       "data-testid": "tasks-modal",
-      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-4",
+      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "tasks-modal-title",
-      children: /* @__PURE__ */ jsxsTask("div", { className: "glass-panel flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxsTask("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxsTask("div", { className: "flex items-center justify-between gap-3 border-b border-slate-200/75 dark:border-white/10 px-5 py-4 shrink-0", children: [
           /* @__PURE__ */ jsxsTask("div", { className: "flex items-center gap-3 min-w-0", children: [
             /* @__PURE__ */ jsxTask("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow", children: /* @__PURE__ */ jsxTask(TaskHeaderIcon, { className: "h-5 w-5", "aria-hidden": "true" }) }),
@@ -18626,11 +18760,11 @@ function WardrobeModal({
     "div",
     {
       "data-testid": "wardrobe-modal",
-      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-2 sm:p-4",
+      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "wardrobe-modal-title",
-      children: /* @__PURE__ */ jsxsWardrobe("div", { className: "glass-panel flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxsWardrobe("div", { className: "glass-panel flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxsWardrobe("div", { className: "flex items-center justify-between gap-3 border-b border-slate-200/75 dark:border-white/10 px-4 py-3 sm:px-6 sm:py-4 shrink-0", children: [
           /* @__PURE__ */ jsxsWardrobe("div", { className: "flex items-center gap-2.5 min-w-0", children: [
             /* @__PURE__ */ jsxWardrobe("div", { className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white", children: /* @__PURE__ */ jsxWardrobe(WardrobeShirt, { className: "h-4.5 w-4.5", "aria-hidden": "true" }) }),
@@ -18730,7 +18864,7 @@ function WardrobeModal({
               className: `min-h-[36px] shrink-0 rounded-xl px-3 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${activeCategory === cat.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "bg-white/50 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/20"}`,
               children: cat.label
             }, cat.id)) }),
-            /* @__PURE__ */ jsxWardrobe("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-y-auto pr-0.5 max-h-[52vh] md:max-h-[58vh]", children: filteredItems.map((item) => {
+            /* @__PURE__ */ jsxWardrobe("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-y-auto pr-0.5 max-h-[52dvh] md:max-h-[58vh]", children: filteredItems.map((item) => {
               const owned = ownedSet.has(item.id);
               const equipped = isClothingItemEquipped(characterStyle, item);
               const isPreviewing = tryOnItem?.id === item.id;
@@ -18857,11 +18991,11 @@ function ProfileModal({ profile, authMeta, isGuest = false, guestId = null, char
   return /* @__PURE__ */ jsx15(
     "div",
     {
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "profile-modal-title",
-      children: /* @__PURE__ */ jsxs13("div", { className: "glass-panel flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxs13("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxs13("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4", children: [
           /* @__PURE__ */ jsx15("h2", { id: "profile-modal-title", className: "font-display text-lg font-bold text-slate-900 dark:text-white", children: "Player Profile & Account" }),
           /* @__PURE__ */ jsx15(
@@ -19171,11 +19305,11 @@ function SettingsModal({ settings, authMeta, isGuest = false, guestId = null, pe
   return /* @__PURE__ */ jsx16(
     "div",
     {
-      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-4",
+      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "settings-modal-title",
-      children: /* @__PURE__ */ jsxs14("div", { className: "glass-panel flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxs14("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxs14("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4", children: [
           /* @__PURE__ */ jsxs14("div", { className: "flex items-center gap-2.5", children: [
             /* @__PURE__ */ jsx16(Sliders, { className: "h-5 w-5 text-sky-600 dark:text-sky-400", "aria-hidden": "true" }),
@@ -20190,7 +20324,7 @@ function ShopModal({
   return /* @__PURE__ */ jsx17(
     "div",
     {
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-2 sm:p-4 backdrop-blur-xs",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 modal-safe-pad backdrop-blur-xs",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "shop-modal-title",
@@ -21100,11 +21234,11 @@ function StatsModal({ profile, shop, onClose }) {
   return /* @__PURE__ */ jsx18(
     "div",
     {
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 modal-safe-pad backdrop-blur-xs",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "stats-modal-title",
-      children: /* @__PURE__ */ jsxs16("div", { className: "glass-panel flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
+      children: /* @__PURE__ */ jsxs16("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
         /* @__PURE__ */ jsxs16("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4", children: [
           /* @__PURE__ */ jsxs16("div", { className: "flex items-center gap-3", children: [
             /* @__PURE__ */ jsx18("div", { className: "flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300", children: /* @__PURE__ */ jsx18(BarChart33, { className: "h-5 w-5", "aria-hidden": "true" }) }),
