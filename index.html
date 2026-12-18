@@ -244,42 +244,42 @@
   overscroll-behavior: contain;
 }
 
-/* Reference-Matched Apple Liquid Glass Gameplay HUD */
+/* Unified Reference Apple Liquid Glass Gameplay HUD (Grid-locked, zero overlap) */
 .lg-text {
-  text-shadow: 0 1px 3px rgba(15, 23, 42, 0.58);
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.55);
 }
 
 .lg-capsule {
-  background: linear-gradient(180deg, rgba(140, 206, 255, 0.34) 0%, rgba(18, 72, 128, 0.52) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.68);
-  backdrop-filter: blur(20px) saturate(185%);
-  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  background: linear-gradient(180deg, rgba(168, 218, 255, 0.28) 0%, rgba(16, 52, 92, 0.56) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.78),
-    inset 0 -1.5px 2px rgba(15, 23, 42, 0.18),
-    0 10px 26px -8px rgba(10, 25, 50, 0.36);
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.16),
+    0 6px 18px -6px rgba(10, 25, 50, 0.34);
 }
 
 .dark .lg-capsule {
-  background: linear-gradient(180deg, rgba(56, 130, 210, 0.32) 0%, rgba(15, 28, 52, 0.68) 100%);
-  border-color: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(180deg, rgba(56, 118, 186, 0.3) 0%, rgba(12, 24, 46, 0.68) 100%);
+  border-color: rgba(255, 255, 255, 0.32);
 }
 
 .lg-pill-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(30, 48, 72, 0.48) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(18px) saturate(175%);
-  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(22, 42, 68, 0.52) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -1.5px 2px rgba(15, 23, 42, 0.18),
-    0 8px 20px -6px rgba(15, 23, 42, 0.34);
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.16),
+    0 5px 14px -5px rgba(15, 23, 42, 0.32);
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), background-color 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
 }
 
 .lg-pill-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(28, 60, 96, 0.56) 100%);
-  border-color: rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(26, 58, 96, 0.6) 100%);
+  border-color: rgba(255, 255, 255, 0.82);
 }
 
 .lg-pill-btn:active:not(:disabled) {
@@ -287,20 +287,20 @@
 }
 
 .lg-circle-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(24, 52, 86, 0.48) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.66);
-  backdrop-filter: blur(18px) saturate(175%);
-  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(22, 48, 80, 0.52) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.76),
-    inset 0 -2px 3px rgba(15, 23, 42, 0.2),
-    0 10px 24px -6px rgba(15, 23, 42, 0.36);
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.18),
+    0 6px 16px -6px rgba(15, 23, 42, 0.34);
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), border-color 110ms ease, background 110ms ease, box-shadow 110ms ease;
 }
 
 .lg-circle-btn:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.9);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(28, 66, 112, 0.56) 100%);
+  border-color: rgba(255, 255, 255, 0.88);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(28, 66, 112, 0.6) 100%);
 }
 
 .lg-circle-btn:active:not(:disabled) {
@@ -308,107 +308,140 @@
 }
 
 .lg-circle-btn-top {
-  background: linear-gradient(180deg, rgba(96, 178, 255, 0.55) 0%, rgba(26, 98, 190, 0.66) 100%);
+  background: linear-gradient(180deg, rgba(96, 178, 255, 0.48) 0%, rgba(24, 92, 178, 0.64) 100%);
 }
 
 .lg-circle-btn-active {
   background: linear-gradient(180deg, rgba(56, 189, 248, 0.88) 0%, rgba(2, 132, 199, 0.94) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.95) !important;
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
-    0 0 18px rgba(56, 189, 248, 0.58),
-    0 8px 20px -4px rgba(2, 132, 199, 0.5) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.86),
+    0 0 14px rgba(56, 189, 248, 0.52),
+    0 6px 16px -4px rgba(2, 132, 199, 0.46) !important;
 }
 
 .lg-circle-btn-ready {
   background: linear-gradient(180deg, rgba(52, 211, 153, 0.82) 0%, rgba(5, 150, 105, 0.9) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.95) !important;
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.88),
-    0 0 22px rgba(52, 211, 153, 0.58),
-    0 10px 24px -4px rgba(5, 150, 105, 0.48) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.86),
+    0 0 16px rgba(52, 211, 153, 0.5),
+    0 6px 18px -4px rgba(5, 150, 105, 0.45) !important;
 }
 
 .lg-zoom-pill {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(24, 40, 62, 0.48) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(18px) saturate(175%);
-  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(20, 38, 60, 0.52) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
-    0 10px 24px -6px rgba(15, 23, 42, 0.36);
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    0 6px 16px -6px rgba(15, 23, 42, 0.34);
 }
 
 .lg-cam-seg {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(18, 30, 48, 0.52) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(16, 28, 46, 0.54) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.62),
-    0 12px 28px -8px rgba(15, 23, 42, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    0 8px 20px -8px rgba(15, 23, 42, 0.4);
 }
 
 .lg-cam-btn-active {
   background: linear-gradient(180deg, rgba(96, 195, 255, 0.92) 0%, rgba(2, 132, 199, 0.96) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 4px 14px rgba(14, 165, 233, 0.52);
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 3px 10px rgba(14, 165, 233, 0.46);
 }
 
 .lg-joystick {
-  background: radial-gradient(circle at 38% 28%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.14) 55%, rgba(15, 23, 42, 0.2) 100%);
-  border: 2px solid rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  background: radial-gradient(circle at 38% 28%, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.12) 56%, rgba(15, 23, 42, 0.22) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
   box-shadow:
-    inset 0 2px 6px rgba(255, 255, 255, 0.45),
-    0 12px 28px -8px rgba(15, 23, 42, 0.35);
+    inset 0 2px 6px rgba(255, 255, 255, 0.4),
+    0 8px 22px -8px rgba(15, 23, 42, 0.36);
 }
 
 .lg-joystick-knob {
-  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.78) 0%, rgba(226, 232, 240, 0.46) 62%, rgba(148, 163, 184, 0.44) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.82) 0%, rgba(226, 232, 240, 0.48) 62%, rgba(148, 163, 184, 0.44) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
   box-shadow:
-    inset 0 2px 4px rgba(255, 255, 255, 0.8),
-    0 6px 16px rgba(15, 23, 42, 0.32);
+    inset 0 1px 3px rgba(255, 255, 255, 0.82),
+    0 4px 12px rgba(15, 23, 42, 0.32);
 }
 
-@media (max-height: 480px) {
+/* Strict responsive HUD geometry — eliminates overlap on short Android landscape & narrow portrait */
+.hud-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "player sys"
+    "fin fin";
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+@media (min-width: 820px) {
+  .hud-top-grid {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-areas: "player fin sys";
+    gap: 0.625rem;
+  }
+}
+
+.hud-area-player { grid-area: player; justify-self: start; }
+.hud-area-fin { grid-area: fin; justify-self: center; }
+.hud-area-sys { grid-area: sys; justify-self: end; }
+
+/* On short landscape phones (e.g. 740x360, 844x390), put Top Bar on ONE compact row */
+@media (max-height: 460px) and (min-width: 600px) {
   .safe-hud-pad {
-    padding-top: max(0.375rem, env(safe-area-inset-top));
-    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
-    padding-left: max(0.625rem, env(safe-area-inset-left));
-    padding-right: max(0.625rem, env(safe-area-inset-right));
+    padding-top: max(0.35rem, env(safe-area-inset-top));
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+    padding-left: max(0.6rem, env(safe-area-inset-left));
+    padding-right: max(0.6rem, env(safe-area-inset-right));
+  }
+  .hud-top-grid {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-areas: "player fin sys";
+    gap: 0.375rem;
   }
   .lg-nav-stack {
     gap: 0.25rem !important;
   }
   .lg-nav-stack .lg-pill-btn {
-    min-height: 32px !important;
-    padding-top: 0.125rem !important;
-    padding-bottom: 0.125rem !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    padding-left: 0.25rem !important;
+    padding-right: 0.5rem !important;
   }
-  .lg-nav-stack .lg-pill-btn > div:first-child {
-    height: 1.5rem !important;
-    width: 1.5rem !important;
+  .lg-nav-stack .lg-nav-icon {
+    height: 1.35rem !important;
+    width: 1.35rem !important;
   }
-  .lg-cam-col {
-    margin-top: 0.25rem !important;
-    gap: 0.25rem !important;
-  }
-  .lg-cam-col .lg-circle-btn {
-    height: 2rem !important;
-    width: 2rem !important;
-  }
-  .lg-cam-col .lg-zoom-pill button {
-    height: 1.85rem !important;
-    width: 2rem !important;
+  .lg-nav-stack .lg-nav-label {
+    font-size: 11px !important;
   }
   .lg-joystick {
-    height: 84px !important;
-    width: 84px !important;
+    height: 82px !important;
+    width: 82px !important;
+  }
+}
+
+@media (max-height: 420px) {
+  .lg-nav-stack .lg-nav-label {
+    display: none !important;
+  }
+  .lg-nav-stack .lg-pill-btn {
+    width: 34px !important;
+    min-width: 34px !important;
+    padding: 0 !important;
+    justify-content: center !important;
   }
 }
 
@@ -15511,7 +15544,7 @@ function GameCanvas({
 }
 
 // src/ui/GameHUD.tsx
-import { useRef as useRef2, useState as useState4 } from "react";
+import { useEffect as useEffectHud, useRef as useRef2, useState as useState4 } from "react";
 import {
   ArrowUp,
   Backpack as Backpack2,
@@ -15815,6 +15848,29 @@ var DIFFICULTY_TEXT_STYLE = {
   medium: "text-amber-700 dark:text-amber-300",
   hard: "text-rose-700 dark:text-rose-400"
 };
+function detectTouchMobile() {
+  if (typeof window === "undefined") return false;
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  const isMobileUa = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const coarse = !!window.matchMedia?.("(pointer: coarse)")?.matches;
+  const noHover = !!window.matchMedia?.("(hover: none)")?.matches;
+  return isMobileUa || (coarse && noHover);
+}
+function useIsTouchMobile() {
+  const [isTouch, setIsTouch] = useState4(detectTouchMobile);
+  useEffectHud(() => {
+    const mqCoarse = window.matchMedia?.("(pointer: coarse)");
+    const update = () => setIsTouch(detectTouchMobile());
+    update();
+    window.addEventListener("resize", update);
+    mqCoarse?.addEventListener?.("change", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      mqCoarse?.removeEventListener?.("change", update);
+    };
+  }, []);
+  return isTouch;
+}
 function GameHUD({
   profile,
   shop,
@@ -15852,9 +15908,11 @@ function GameHUD({
   onCycleCameraMode,
   onCameraZoom
 }) {
+  const isTouchMobile = useIsTouchMobile();
   const padRef = useRef2(null);
   const [knobPos, setKnobPos] = useState4({ x: 0, y: 0 });
   const [mobileSprintOn, setMobileSprintOn] = useState4(false);
+  const [camMenuOpen, setCamMenuOpen] = useState4(false);
   const activePointerId = useRef2(null);
   const xpProgress = computeLevelProgress(profile.xp);
   const bagUnits = sumProductMap(profile.bag);
@@ -15867,9 +15925,19 @@ function GameHUD({
   const rightJoystick = settings.joystickSide === "right";
   const navDistance = activeDestination ? Math.round(Math.hypot(activeDestination.x - telemetry.x, activeDestination.z - telemetry.z)) : null;
 
+  useEffectHud(() => {
+    if (!isTouchMobile && mobileSprintOn) {
+      setMobileSprintOn(false);
+      onSprintChange(false);
+    }
+  }, [isTouchMobile, mobileSprintOn, onSprintChange]);
+
   const handlePadPointerDown = (e) => {
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+    }
     activePointerId.current = e.pointerId;
     updateKnob(e.clientX, e.clientY);
   };
@@ -15937,12 +16005,46 @@ function GameHUD({
     { id: "first", label: "First Person", shortLabel: "1P", icon: HudEye },
     { id: "orbit", label: "Free Cam", shortLabel: "Free", icon: HudCamera }
   ];
+  const activeCamMeta = cameraModes.find((cm) => cm.id === cameraMode) ?? cameraModes[0];
+  const ActiveCamIcon = activeCamMeta.icon;
 
-  const joystickNode = /* @__PURE__ */ jsx9(
+  const renderNavPill = (item) => {
+    const Icon = item.icon;
+    return /* @__PURE__ */ jsxs7(
+      "button",
+      {
+        type: "button",
+        "data-testid": item.testId,
+        onClick: item.onClick,
+        title: item.label,
+        "aria-label": item.label,
+        className: "lg-pill-btn relative flex h-[36px] sm:h-[38px] w-[38px] sm:w-[116px] items-center justify-center sm:justify-start gap-2 rounded-full px-1 sm:pl-1.5 sm:pr-2.5 text-white cursor-pointer shrink-0",
+        children: [
+          /* @__PURE__ */ jsx9("div", {
+            className: `lg-nav-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${item.iconBg} border border-white/40 shadow-sm`,
+            children: /* @__PURE__ */ jsx9(Icon, { className: "h-3.5 w-3.5 text-white drop-shadow", "aria-hidden": "true" })
+          }),
+          /* @__PURE__ */ jsx9("span", { className: "lg-nav-label lg-text hidden sm:inline text-[12px] font-bold tracking-tight whitespace-nowrap truncate", children: item.label }),
+          item.badge && /* @__PURE__ */ jsx9("span", {
+            "data-testid": "hud-bag-count",
+            className: "font-mono-num absolute -top-1 -right-1 sm:static sm:ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold text-slate-950 border border-white/60 leading-none shadow",
+            children: item.badge
+          }),
+          item.alertDot && /* @__PURE__ */ jsx9("span", {
+            "aria-label": `${unclaimedTasksCount} available tasks`,
+            className: "absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-black text-white border border-white/80 shadow",
+            children: "!"
+          })
+        ]
+      },
+      item.id
+    );
+  };
+
+  const joystickNode = isTouchMobile ? /* @__PURE__ */ jsx9(
     "div",
     {
-      style: { transform: `scale(${settings.joystickSensitivity > 1.3 ? 1.04 : settings.hudScale})` },
-      className: "pointer-events-auto origin-bottom-left",
+      className: "pointer-events-auto shrink-0",
       children: /* @__PURE__ */ jsxs7(
         "div",
         {
@@ -15954,13 +16056,13 @@ function GameHUD({
           role: "application",
           "aria-label": "Virtual movement joystick",
           "data-testid": "mobile-joystick",
-          className: "lg-joystick relative flex aspect-square h-[112px] w-[112px] max-[420px]:h-[96px] max-[420px]:w-[96px] max-h-[26dvh] items-center justify-center rounded-full touch-none select-none",
+          className: "lg-joystick relative flex aspect-square h-[96px] w-[96px] max-[420px]:h-[84px] max-[420px]:w-[84px] items-center justify-center rounded-full touch-none select-none",
           children: [
-            /* @__PURE__ */ jsx9("div", { className: "pointer-events-none h-[56%] w-[56%] rounded-full border border-white/60 bg-white/10" }),
+            /* @__PURE__ */ jsx9("div", { className: "pointer-events-none h-[54%] w-[54%] rounded-full border border-white/55 bg-white/10" }),
             /* @__PURE__ */ jsx9(
               "div",
               {
-                className: "lg-joystick-knob absolute h-[42%] w-[42%] rounded-full transition-transform duration-75",
+                className: "lg-joystick-knob absolute h-[40%] w-[40%] rounded-full transition-transform duration-75",
                 style: { transform: `translate(${knobPos.x}px, ${knobPos.y}px)` }
               }
             )
@@ -15968,13 +16070,12 @@ function GameHUD({
         }
       )
     }
-  );
+  ) : null;
 
-  const mobileActionsNode = /* @__PURE__ */ jsxs7(
+  const mobileActionsNode = isTouchMobile ? /* @__PURE__ */ jsxs7(
     "div",
     {
-      style: { transform: `scale(${settings.hudScale})` },
-      className: "pointer-events-auto origin-bottom-right flex items-end gap-2 sm:gap-2.5",
+      className: "pointer-events-auto shrink-0 flex items-end gap-2",
       children: [
         /* @__PURE__ */ jsxs7(
           "button",
@@ -15984,10 +16085,10 @@ function GameHUD({
             "aria-pressed": mobileSprintOn,
             onClick: toggleMobileSprint,
             "aria-label": mobileSprintOn ? "Stop Running" : "Run",
-            className: `lg-circle-btn flex h-[54px] w-[54px] max-[420px]:h-[48px] max-[420px]:w-[48px] flex-col items-center justify-center gap-0.5 rounded-full text-white touch-none select-none cursor-pointer ${mobileSprintOn ? "lg-circle-btn-active" : ""}`,
+            className: `lg-circle-btn flex h-[46px] w-[46px] flex-col items-center justify-center gap-0.5 rounded-full text-white touch-none select-none cursor-pointer ${mobileSprintOn ? "lg-circle-btn-active" : ""}`,
             children: [
-              /* @__PURE__ */ jsx9(Zap, { className: "h-5 w-5 drop-shadow", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx9("span", { className: "lg-text text-[10px] font-bold leading-none", children: "Run" })
+              /* @__PURE__ */ jsx9(Zap, { className: "h-4 w-4 drop-shadow", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { className: "lg-text text-[9px] font-bold leading-none", children: "Run" })
             ]
           }
         ),
@@ -16005,10 +16106,10 @@ function GameHUD({
               onJump();
             },
             "aria-label": "Jump",
-            className: "lg-circle-btn flex h-[60px] w-[60px] max-[420px]:h-[52px] max-[420px]:w-[52px] flex-col items-center justify-center gap-0.5 rounded-full text-white touch-none select-none cursor-pointer",
+            className: "lg-circle-btn flex h-[50px] w-[50px] flex-col items-center justify-center gap-0.5 rounded-full text-white touch-none select-none cursor-pointer",
             children: [
-              /* @__PURE__ */ jsx9(ArrowUp, { className: "h-5 w-5 drop-shadow", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx9("span", { className: "lg-text text-[10px] font-bold leading-none", children: "Jump" })
+              /* @__PURE__ */ jsx9(ArrowUp, { className: "h-4 w-4 drop-shadow", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { className: "lg-text text-[9px] font-bold leading-none", children: "Jump" })
             ]
           }
         ),
@@ -16020,352 +16121,328 @@ function GameHUD({
             onClick: handleInteractClick,
             disabled: !telemetry.nearbyZone,
             "aria-label": telemetry.nearbyZone ? telemetry.nearbyZone.actionLabel : "No interaction nearby",
-            className: `lg-circle-btn flex h-[68px] w-[68px] max-[420px]:h-[58px] max-[420px]:w-[58px] flex-col items-center justify-center gap-0.5 rounded-full text-white touch-none select-none ${telemetry.nearbyZone ? "lg-circle-btn-ready cursor-pointer" : "opacity-65 cursor-default"}`,
+            className: `lg-circle-btn flex h-[56px] w-[56px] flex-col items-center justify-center gap-0.5 rounded-full text-white touch-none select-none ${telemetry.nearbyZone ? "lg-circle-btn-ready cursor-pointer" : "opacity-60 cursor-default"}`,
             children: [
-              /* @__PURE__ */ jsx9(Hand, { className: "h-6 w-6 max-[420px]:h-5 max-[420px]:w-5 drop-shadow", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx9("span", { className: "lg-text text-[10px] font-bold leading-none", children: "Interact" })
+              /* @__PURE__ */ jsx9(Hand, { className: "h-5 w-5 drop-shadow", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { className: "lg-text text-[9px] font-bold leading-none", children: "Act" })
             ]
           }
         )
       ]
     }
+  ) : null;
+
+  const cameraSelectorNode = isTouchMobile ? /* @__PURE__ */ jsxs7("div", {
+    className: "pointer-events-auto relative flex flex-col items-center gap-1.5",
+    children: [
+      camMenuOpen && /* @__PURE__ */ jsx9("div", {
+        "data-testid": "camera-mode-selector",
+        role: "group",
+        "aria-label": "Camera Mode Selector",
+        className: "lg-cam-seg flex items-center gap-1 rounded-full p-1 text-white",
+        children: cameraModes.map((cm) => {
+          const Icon = cm.icon;
+          const active = cameraMode === cm.id;
+          return /* @__PURE__ */ jsxs7(
+            "button",
+            {
+              type: "button",
+              "data-testid": `camera-mode-${cm.id}`,
+              "aria-pressed": active,
+              onClick: () => {
+                if (onSetCameraMode) onSetCameraMode(cm.id);
+                else onCycleCameraMode?.();
+                setCamMenuOpen(false);
+              },
+              className: `flex h-[30px] items-center gap-1 rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap cursor-pointer ${active ? "lg-cam-btn-active text-white" : "text-white/90 hover:bg-white/15"}`,
+              children: [
+                /* @__PURE__ */ jsx9(Icon, { className: "h-3.5 w-3.5 shrink-0", "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx9("span", { className: "lg-text", children: cm.shortLabel })
+              ]
+            },
+            cm.id
+          );
+        })
+      }),
+      /* @__PURE__ */ jsxs7("div", {
+        className: "lg-cam-seg flex items-center gap-1 rounded-full p-1 text-white",
+        children: [
+          /* @__PURE__ */ jsxs7("button", {
+            type: "button",
+            "data-testid": "hud-camera-mode-btn",
+            onClick: () => setCamMenuOpen((v) => !v),
+            "aria-expanded": camMenuOpen,
+            "aria-label": `Camera Mode: ${activeCamMeta.label}`,
+            className: "lg-cam-btn-active flex h-[30px] items-center gap-1 rounded-full px-2.5 text-[11px] font-bold text-white whitespace-nowrap cursor-pointer",
+            children: [
+              /* @__PURE__ */ jsx9(ActiveCamIcon, { className: "h-3.5 w-3.5 shrink-0", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { className: "lg-text", children: activeCamMeta.shortLabel })
+            ]
+          }),
+          /* @__PURE__ */ jsx9("button", {
+            type: "button",
+            "data-testid": "mobile-zoom-in-btn",
+            onClick: () => onCameraZoom?.(-2.2),
+            "aria-label": "Zoom Camera In",
+            className: "flex h-[30px] w-[30px] items-center justify-center rounded-full hover:bg-white/20 active:bg-white/30 cursor-pointer",
+            children: /* @__PURE__ */ jsx9(HudPlus, { className: "h-3.5 w-3.5 stroke-[2.6]", "aria-hidden": "true" })
+          }),
+          /* @__PURE__ */ jsx9("button", {
+            type: "button",
+            "data-testid": "mobile-zoom-out-btn",
+            onClick: () => onCameraZoom?.(2.2),
+            "aria-label": "Zoom Camera Out",
+            className: "flex h-[30px] w-[30px] items-center justify-center rounded-full hover:bg-white/20 active:bg-white/30 cursor-pointer",
+            children: /* @__PURE__ */ jsx9(HudMinus, { className: "h-3.5 w-3.5 stroke-[2.6]", "aria-hidden": "true" })
+          })
+        ]
+      })
+    ]
+  }) : /* @__PURE__ */ jsx9(
+    "div",
+    {
+      "data-testid": "camera-mode-selector",
+      role: "group",
+      "aria-label": "Camera Mode Selector",
+      className: "pointer-events-auto lg-cam-seg justify-self-center flex items-center gap-1 rounded-full p-1 text-white",
+      children: cameraModes.map((cm) => {
+        const Icon = cm.icon;
+        const active = cameraMode === cm.id;
+        return /* @__PURE__ */ jsxs7(
+          "button",
+          {
+            type: "button",
+            "data-testid": `camera-mode-${cm.id}`,
+            "aria-pressed": active,
+            onClick: () => (onSetCameraMode ? onSetCameraMode(cm.id) : onCycleCameraMode?.()),
+            className: `flex h-[32px] items-center gap-1.5 rounded-full px-3 text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${active ? "lg-cam-btn-active text-white" : "text-white/90 hover:bg-white/15"}`,
+            children: [
+              /* @__PURE__ */ jsx9(Icon, { className: "h-3.5 w-3.5 shrink-0", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { className: "lg-text hidden sm:inline", children: cm.label }),
+              /* @__PURE__ */ jsx9("span", { className: "lg-text sm:hidden", children: cm.shortLabel })
+            ]
+          },
+          cm.id
+        );
+      })
+    }
   );
 
-  return /* @__PURE__ */ jsxs7("div", { className: "fixed inset-0 z-10 pointer-events-none flex flex-col justify-between safe-hud-pad select-none", children: [
-    /* @__PURE__ */ jsxs7("div", { className: "flex items-start justify-between gap-2 sm:gap-3 flex-wrap sm:flex-nowrap", children: [
-      /* @__PURE__ */ jsxs7(
-        "button",
-        {
-          type: "button",
-          onClick: onOpenStats,
-          "aria-label": "Open Player Statistics and XP Progress",
-          style: { transform: `scale(${settings.hudScale})` },
-          className: "pointer-events-auto lg-capsule origin-top-left relative flex items-center gap-2 sm:gap-2.5 rounded-full py-1 pl-1 pr-3 sm:pr-4 text-left text-white min-w-0 max-w-[58vw] sm:max-w-[270px] cursor-pointer hover:brightness-105 transition-all",
-          children: [
-            /* @__PURE__ */ jsx9("div", { className: "shrink-0 rounded-full p-0.5 bg-gradient-to-br from-white/90 to-sky-300/60 shadow-md", children: /* @__PURE__ */ jsx9(PlayerAvatar, { profile, size: "sm" }) }),
-            /* @__PURE__ */ jsxs7("div", { className: "min-w-0 flex-1", children: [
-              /* @__PURE__ */ jsxs7("div", { className: "flex items-center gap-1.5 min-w-0", children: [
-                /* @__PURE__ */ jsx9("span", { className: "lg-text truncate text-xs sm:text-[13px] font-bold text-white leading-tight", children: profile.displayName }),
-                /* @__PURE__ */ jsxs7("span", {
-                  "data-testid": "hud-player-level",
-                  className: "shrink-0 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500 px-1.5 sm:px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-white border border-white/40 shadow-sm leading-none",
-                  children: ["Lv. ", xpProgress.level]
-                })
-              ] }),
-              /* @__PURE__ */ jsxs7("div", { className: "mt-1 flex items-center gap-1.5", children: [
-                /* @__PURE__ */ jsx9("span", { className: "shrink-0 rounded-md bg-gradient-to-b from-amber-300 to-orange-500 px-1 py-[1px] text-[9px] font-black text-slate-950 leading-none", children: "XP" }),
-                /* @__PURE__ */ jsxs7("div", { className: "flex flex-col flex-1 min-w-[66px] sm:min-w-[116px]", children: [
+  return /* @__PURE__ */ jsxs7("div", {
+    "data-platform": isTouchMobile ? "touch" : "desktop",
+    className: "fixed inset-0 z-10 pointer-events-none grid grid-rows-[auto_minmax(0,1fr)_auto] safe-hud-pad overflow-hidden select-none",
+    children: [
+      /* Row 1: Top HUD — 3 independent non-overlapping grid areas */
+      /* @__PURE__ */ jsxs7("header", { className: "hud-top-grid w-full min-w-0", children: [
+        /* Player info */
+        /* @__PURE__ */ jsxs7(
+          "button",
+          {
+            type: "button",
+            onClick: onOpenStats,
+            "aria-label": "Open Player Statistics and XP Progress",
+            className: "hud-area-player pointer-events-auto lg-capsule flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 sm:pr-3 text-left text-white min-w-0 max-w-full cursor-pointer hover:brightness-105 transition-all",
+            children: [
+              /* @__PURE__ */ jsx9("div", { className: "shrink-0 rounded-full p-[1.5px] bg-gradient-to-br from-white/85 to-sky-300/55 shadow-sm", children: /* @__PURE__ */ jsx9(PlayerAvatar, { profile, size: "sm" }) }),
+              /* @__PURE__ */ jsxs7("div", { className: "min-w-0 max-w-[140px] lg:max-w-[180px]", children: [
+                /* @__PURE__ */ jsxs7("div", { className: "flex items-center gap-1 min-w-0", children: [
+                  /* @__PURE__ */ jsx9("span", { className: "lg-text truncate text-[11px] sm:text-xs font-bold text-white leading-tight", children: profile.displayName }),
+                  /* @__PURE__ */ jsxs7("span", {
+                    "data-testid": "hud-player-level",
+                    className: "shrink-0 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-500 px-1.5 py-[2px] font-mono-num text-[9px] font-extrabold text-white border border-white/40 leading-none",
+                    children: ["Lv.", xpProgress.level]
+                  })
+                ] }),
+                /* @__PURE__ */ jsxs7("div", { className: "mt-1 flex items-center gap-1", children: [
+                  /* @__PURE__ */ jsx9("span", { className: "shrink-0 rounded bg-gradient-to-b from-amber-300 to-orange-500 px-1 py-[1px] text-[8px] font-black text-slate-950 leading-none", children: "XP" }),
                   /* @__PURE__ */ jsx9("div", {
                     "data-testid": "hud-xp-bar",
-                    className: "h-1.5 w-full overflow-hidden rounded-full bg-slate-950/45 border border-white/25",
+                    className: "h-1.5 flex-1 min-w-[46px] overflow-hidden rounded-full bg-slate-950/45 border border-white/25",
                     children: /* @__PURE__ */ jsx9("div", {
                       className: "h-full rounded-full bg-gradient-to-r from-amber-300 via-yellow-300 to-orange-400 transition-all duration-300",
                       style: { width: `${xpProgress.progressPercent}%` }
                     })
                   }),
-                  /* @__PURE__ */ jsxs7("span", { className: "lg-text hidden sm:block font-mono-num text-[9px] font-semibold text-white/95 leading-tight mt-0.5", children: [
-                    xpProgress.xpIntoLevel.toLocaleString(),
-                    " / ",
-                    xpProgress.xpForNextLevel.toLocaleString()
+                  /* @__PURE__ */ jsxs7("span", { className: "lg-text hidden xl:inline font-mono-num text-[9px] font-semibold text-white/95 whitespace-nowrap", children: [
+                    xpProgress.xpIntoLevel.toLocaleString(), "/", xpProgress.xpForNextLevel.toLocaleString()
                   ] })
                 ] })
               ] })
-            ] })
-          ]
-        }
-      ),
-
-      /* @__PURE__ */ jsxs7(
-        "div",
-        {
-          style: { transform: `scale(${settings.hudScale})` },
-          className: "pointer-events-auto origin-top flex items-center gap-1.5 sm:gap-2.5 order-3 sm:order-2 w-full sm:w-auto justify-center sm:justify-start",
-          children: [
-            /* @__PURE__ */ jsxs7("div", {
-              className: "lg-capsule flex items-center gap-1.5 sm:gap-2 rounded-full pl-2.5 pr-1.5 py-1 sm:py-1.5 text-white",
-              children: [
-                /* @__PURE__ */ jsx9("div", { className: "flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-green-600 border border-white/40 shadow-sm", children: /* @__PURE__ */ jsx9(HudBanknote, { className: "h-3.5 w-3.5 sm:h-4 sm:w-4 text-white", "aria-hidden": "true" }) }),
-                /* @__PURE__ */ jsx9("span", {
-                  "data-testid": "hud-cash",
-                  className: "lg-text font-mono-num text-sm sm:text-[17px] font-extrabold tracking-tight text-white leading-none px-0.5",
-                  children: formatCurrency(profile.cash)
-                }),
-                /* @__PURE__ */ jsx9("button", {
-                  type: "button",
-                  "data-testid": "hud-cash-plus-btn",
-                  onClick: onOpenShop,
-                  "aria-label": "Open Shop Management",
-                  title: "Manage Shop & Revenue",
-                  className: "flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 border border-white/60 text-white shadow-md hover:brightness-110 active:scale-90 transition-all cursor-pointer",
-                  children: /* @__PURE__ */ jsx9(HudPlus, { className: "h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[3]", "aria-hidden": "true" })
-                })
-              ]
-            }),
-
-            /* @__PURE__ */ jsxs7("div", {
-              "data-testid": "hud-daily-income",
-              title: incomeTooltip,
-              "aria-label": incomeTooltip,
-              className: "lg-capsule flex items-center gap-1.5 sm:gap-2 rounded-full px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-white",
-              children: [
-                /* @__PURE__ */ jsx9("div", { className: "flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 border border-white/40 shadow-sm", children: /* @__PURE__ */ jsx9(HudTrending, { className: "h-3.5 w-3.5 sm:h-4 sm:w-4 text-white", "aria-hidden": "true" }) }),
-                /* @__PURE__ */ jsxs7("div", { className: "flex flex-col leading-none", children: [
-                  /* @__PURE__ */ jsx9("span", { className: "lg-text text-[9px] sm:text-[10px] font-semibold text-white/90 whitespace-nowrap", children: "Today Income" }),
-                  /* @__PURE__ */ jsx9("span", { className: "lg-text font-mono-num text-xs sm:text-[15px] font-extrabold text-white mt-0.5", children: formatCurrency(todayRevenue) })
-                ] })
-              ]
-            })
-          ]
-        }
-      ),
-
-      /* @__PURE__ */ jsxs7(
-        "div",
-        {
-          style: { transform: `scale(${settings.hudScale})` },
-          className: "pointer-events-auto origin-top-right flex items-center gap-1.5 sm:gap-2 order-2 sm:order-3 shrink-0",
-          children: [
-            /* @__PURE__ */ jsxs7("div", {
-              "data-testid": "hud-day-clock",
-              className: "lg-capsule hidden sm:flex items-center gap-2 rounded-full px-3 py-1.5 text-white whitespace-nowrap",
-              children: [
-                /* @__PURE__ */ jsx9(HudCalendar, { className: "h-4 w-4 text-sky-100 shrink-0", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsxs7("span", { className: "lg-text font-mono-num text-xs font-bold", children: ["Day ", dayNumber] }),
-                /* @__PURE__ */ jsx9("span", { className: "h-4 w-px bg-white/40", "aria-hidden": "true" }),
-                isNightIcon
-                  ? /* @__PURE__ */ jsx9(HudMoon, { className: "h-4 w-4 text-indigo-200 shrink-0", "aria-hidden": "true" })
-                  : /* @__PURE__ */ jsx9(HudSun, { className: "h-4 w-4 text-amber-300 shrink-0", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx9("span", { className: "lg-text font-mono-num text-xs font-bold", children: dayClockLabel })
-              ]
-            }),
-            /* @__PURE__ */ jsxs7("div", {
-              className: "lg-capsule sm:hidden flex items-center gap-1 rounded-full px-2 py-1 text-white text-[10px] font-bold font-mono-num whitespace-nowrap",
-              children: [
-                isNightIcon
-                  ? /* @__PURE__ */ jsx9(HudMoon, { className: "h-3 w-3 text-indigo-200 shrink-0", "aria-hidden": "true" })
-                  : /* @__PURE__ */ jsx9(HudSun, { className: "h-3 w-3 text-amber-300 shrink-0", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsxs7("span", { children: ["D", dayNumber] })
-              ]
-            }),
-            networkState === "offline" && /* @__PURE__ */ jsx9("div", {
-              "data-testid": "hud-network-status",
-              title: isGuest ? "Offline Guest Save" : `Offline (${pendingSyncCount} queued)`,
-              className: "lg-circle-btn flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-amber-200",
-              children: /* @__PURE__ */ jsx9(WifiOff, { className: "h-4 w-4", "aria-hidden": "true" })
-            }),
-            /* @__PURE__ */ jsx9("button", {
-              type: "button",
-              "data-testid": "hud-pause-btn",
-              onClick: onOpenPause,
-              "aria-label": "Pause Game",
-              className: "lg-circle-btn lg-circle-btn-top flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full text-white cursor-pointer",
-              children: /* @__PURE__ */ jsx9(Pause, { className: "h-4 w-4 sm:h-5 sm:w-5 fill-white/90", "aria-hidden": "true" })
-            }),
-            /* @__PURE__ */ jsx9("button", {
-              type: "button",
-              "data-testid": "hud-settings-btn",
-              onClick: onOpenSettings,
-              "aria-label": "Open Game Settings",
-              className: "lg-circle-btn lg-circle-btn-top flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full text-white cursor-pointer",
-              children: /* @__PURE__ */ jsx9(Settings, { className: "h-4 w-4 sm:h-5 sm:w-5", "aria-hidden": "true" })
-            })
-          ]
-        }
-      )
-    ] }),
-
-    /* @__PURE__ */ jsxs7("div", { className: "flex-1 flex items-center justify-between min-h-0 py-1.5 sm:py-2", children: [
-      /* @__PURE__ */ jsx9(
-        "nav",
-        {
-          "aria-label": "Shop Navigation",
-          style: { transform: `scale(${settings.hudScale})` },
-          className: "pointer-events-auto lg-nav-stack origin-left flex flex-col gap-1.5 sm:gap-2",
-          children: leftNavItems.map((item) => {
-            const Icon = item.icon;
-            return /* @__PURE__ */ jsxs7(
-              "button",
-              {
-                type: "button",
-                "data-testid": item.testId,
-                onClick: item.onClick,
-                className: "lg-pill-btn relative flex min-h-[40px] sm:min-h-[46px] min-w-[44px] sm:min-w-[136px] items-center gap-2 sm:gap-2.5 rounded-full px-1.5 sm:pl-2 sm:pr-4 py-1 text-white cursor-pointer",
-                children: [
-                  /* @__PURE__ */ jsx9("div", {
-                    className: `flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.iconBg} border border-white/45 shadow-sm`,
-                    children: /* @__PURE__ */ jsx9(Icon, { className: "h-4 w-4 text-white drop-shadow", "aria-hidden": "true" })
-                  }),
-                  /* @__PURE__ */ jsx9("span", { className: "lg-text hidden sm:inline text-[13px] font-bold tracking-wide whitespace-nowrap", children: item.label }),
-                  item.badge && /* @__PURE__ */ jsx9("span", {
-                    "data-testid": "hud-bag-count",
-                    className: "font-mono-num absolute -top-1 -right-1 sm:static sm:ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950 border border-white/60 leading-none shadow",
-                    children: item.badge
-                  })
-                ]
-              },
-              item.id
-            );
-          })
-        }
-      ),
-
-      /* @__PURE__ */ jsxs7(
-        "div",
-        {
-          style: { transform: `scale(${settings.hudScale})` },
-          className: "pointer-events-auto origin-right flex flex-col items-end gap-1.5 sm:gap-2",
-          children: [
-            /* @__PURE__ */ jsx9(
-              "nav",
-              {
-                "aria-label": "Player Navigation",
-                className: "lg-nav-stack flex flex-col gap-1.5 sm:gap-2",
-                children: rightNavItems.map((item) => {
-                  const Icon = item.icon;
-                  return /* @__PURE__ */ jsxs7(
-                    "button",
-                    {
-                      type: "button",
-                      "data-testid": item.testId,
-                      onClick: item.onClick,
-                      className: "lg-pill-btn relative flex min-h-[40px] sm:min-h-[46px] min-w-[44px] sm:min-w-[130px] items-center gap-2 sm:gap-2.5 rounded-full px-1.5 sm:pl-2 sm:pr-4 py-1 text-white cursor-pointer",
-                      children: [
-                        /* @__PURE__ */ jsx9("div", {
-                          className: `flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.iconBg} border border-white/45 shadow-sm`,
-                          children: /* @__PURE__ */ jsx9(Icon, { className: "h-4 w-4 text-white drop-shadow", "aria-hidden": "true" })
-                        }),
-                        /* @__PURE__ */ jsx9("span", { className: "lg-text hidden sm:inline text-[13px] font-bold tracking-wide whitespace-nowrap", children: item.label }),
-                        item.alertDot && /* @__PURE__ */ jsx9("span", {
-                          "aria-label": `${unclaimedTasksCount} available tasks`,
-                          className: "absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-black text-white border border-white/80 shadow",
-                          children: "!"
-                        })
-                      ]
-                    },
-                    item.id
-                  );
-                })
-              }
-            ),
-
-            /* @__PURE__ */ jsxs7("div", { className: "lg-cam-col mt-1 sm:mt-2 flex flex-col items-center gap-1.5", children: [
-              /* @__PURE__ */ jsx9("button", {
-                type: "button",
-                "data-testid": "hud-camera-mode-btn",
-                onClick: () => onCycleCameraMode?.(),
-                "aria-label": `Switch Camera Mode (current: ${cameraMode})`,
-                title: "Switch Camera Mode (V)",
-                className: "lg-circle-btn flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full text-white cursor-pointer",
-                children: /* @__PURE__ */ jsx9(HudCamera, { className: "h-4 w-4 sm:h-5 sm:w-5 drop-shadow", "aria-hidden": "true" })
-              }),
-              /* @__PURE__ */ jsxs7("div", { className: "lg-zoom-pill flex flex-col items-center rounded-full overflow-hidden text-white", children: [
-                /* @__PURE__ */ jsx9("button", {
-                  type: "button",
-                  "data-testid": "mobile-zoom-in-btn",
-                  onClick: () => onCameraZoom?.(-2.2),
-                  "aria-label": "Zoom Camera In",
-                  className: "flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center hover:bg-white/20 active:bg-white/30 transition-colors cursor-pointer",
-                  children: /* @__PURE__ */ jsx9(HudPlus, { className: "h-4 w-4 sm:h-5 sm:w-5 stroke-[2.6]", "aria-hidden": "true" })
-                }),
-                /* @__PURE__ */ jsx9("div", { className: "h-px w-6 bg-white/40", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx9("button", {
-                  type: "button",
-                  "data-testid": "mobile-zoom-out-btn",
-                  onClick: () => onCameraZoom?.(2.2),
-                  "aria-label": "Zoom Camera Out",
-                  className: "flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center hover:bg-white/20 active:bg-white/30 transition-colors cursor-pointer",
-                  children: /* @__PURE__ */ jsx9(HudMinus, { className: "h-4 w-4 sm:h-5 sm:w-5 stroke-[2.6]", "aria-hidden": "true" })
-                })
-              ] })
-            ] }),
-
-            activeDestination && navDistance !== null && /* @__PURE__ */ jsxs7("div", {
-              "data-testid": "hud-nav-banner",
-              className: "lg-capsule flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-white",
-              children: [
-                /* @__PURE__ */ jsx9(Navigation2, { className: "h-3 w-3 text-sky-200 shrink-0", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx9("span", { className: "truncate max-w-[90px] font-semibold", children: activeDestination.label }),
-                /* @__PURE__ */ jsxs7("span", { className: "font-mono-num font-bold text-sky-100", children: [navDistance, "m"] }),
-                /* @__PURE__ */ jsx9("button", {
-                  type: "button",
-                  onClick: onClearDestination,
-                  "aria-label": "Clear destination marker",
-                  className: "ml-0.5 font-bold hover:text-amber-200 cursor-pointer",
-                  children: "\xD7"
-                })
-              ]
-            })
-          ]
-        }
-      )
-    ] }),
-
-    /* @__PURE__ */ jsxs7("div", { className: "flex flex-col gap-1.5", children: [
-      /* @__PURE__ */ jsxs7("div", { className: "flex w-full items-end justify-between md:hidden", children: [
-        rightJoystick ? mobileActionsNode : joystickNode,
-        rightJoystick ? joystickNode : mobileActionsNode
-      ] }),
-
-      /* @__PURE__ */ jsxs7("div", { className: "flex items-end justify-between gap-2 w-full md:grid md:grid-cols-[1fr_auto_1fr]", children: [
-        /* @__PURE__ */ jsxs7("div", { className: "hidden md:flex items-center gap-2 justify-self-start lg-capsule rounded-full px-3 py-1.5 text-xs text-white shrink-0 min-w-0 max-w-full", children: [
-          /* @__PURE__ */ jsx9(MapPin2, { className: "h-3.5 w-3.5 text-emerald-300 shrink-0", "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx9("span", { className: "lg-text font-semibold whitespace-nowrap", children: telemetry.currentDistrict }),
-          /* @__PURE__ */ jsx9("span", { "aria-hidden": "true", className: "text-white/55", children: "\xB7" }),
-          /* @__PURE__ */ jsx9("span", { className: "lg-text text-white/90 truncate max-w-[140px]", children: shop.shopName }),
-          telemetry.isInsideShop && /* @__PURE__ */ jsxs7(Fragment2, { children: [
-            /* @__PURE__ */ jsx9("span", { "aria-hidden": "true", className: "text-white/55", children: "\xB7" }),
-            /* @__PURE__ */ jsx9("span", { className: "rounded-full bg-emerald-400/30 border border-emerald-200/60 px-2 py-0.5 text-[10px] font-bold text-emerald-50", children: "Indoors" })
-          ] })
-        ] }),
-
-        /* @__PURE__ */ jsx9(
-          "div",
-          {
-            "data-testid": "camera-mode-selector",
-            role: "group",
-            "aria-label": "Camera Mode Selector",
-            className: "pointer-events-auto lg-cam-seg mx-auto md:mx-0 md:justify-self-center flex items-center gap-1 rounded-full p-1 text-white",
-            children: cameraModes.map((cm) => {
-              const Icon = cm.icon;
-              const active = cameraMode === cm.id;
-              return /* @__PURE__ */ jsxs7(
-                "button",
-                {
-                  type: "button",
-                  "data-testid": `camera-mode-${cm.id}`,
-                  "aria-pressed": active,
-                  onClick: () => (onSetCameraMode ? onSetCameraMode(cm.id) : onCycleCameraMode?.()),
-                  className: `flex min-h-[34px] sm:min-h-[38px] items-center gap-1.5 rounded-full px-3 sm:px-4 text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${active ? "lg-cam-btn-active text-white" : "text-white/90 hover:bg-white/15"}`,
-                  children: [
-                    /* @__PURE__ */ jsx9(Icon, { className: "h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0", "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx9("span", { className: "lg-text hidden min-[420px]:inline", children: cm.label }),
-                    /* @__PURE__ */ jsx9("span", { className: "lg-text min-[420px]:hidden", children: cm.shortLabel })
-                  ]
-                },
-                cm.id
-              );
-            })
+            ]
           }
         ),
 
-        /* @__PURE__ */ jsxs7("div", { className: "hidden md:flex items-center justify-self-end gap-2 shrink-0", children: [
-          telemetry.nearbyZone && /* @__PURE__ */ jsxs7("button", {
-            type: "button",
-            "data-testid": "interact-button",
-            onClick: handleInteractClick,
-            className: "pointer-events-auto lg-circle-btn-ready flex min-h-[38px] items-center gap-2 rounded-full border px-4 text-xs font-bold text-white cursor-pointer",
+        /* Financial info */
+        /* @__PURE__ */ jsxs7(
+          "div",
+          {
+            className: "hud-area-fin pointer-events-auto flex items-center gap-1.5 min-w-0",
             children: [
-              /* @__PURE__ */ jsx9("span", { className: "rounded-md bg-black/25 px-1.5 py-0.5 font-mono-num text-[11px]", children: interactKey }),
-              /* @__PURE__ */ jsx9("span", { className: "whitespace-nowrap", children: telemetry.nearbyZone.actionLabel })
+              /* @__PURE__ */ jsxs7("div", {
+                className: "lg-capsule flex items-center gap-1.5 rounded-full pl-2 pr-1 py-1 text-white shrink-0",
+                children: [
+                  /* @__PURE__ */ jsx9("div", { className: "flex h-5 w-5 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-emerald-400 to-green-600 border border-white/35", children: /* @__PURE__ */ jsx9(HudBanknote, { className: "h-3 w-3 sm:h-3.5 sm:w-3.5 text-white", "aria-hidden": "true" }) }),
+                  /* @__PURE__ */ jsx9("span", {
+                    "data-testid": "hud-cash",
+                    className: "lg-text font-mono-num text-xs sm:text-[14px] font-extrabold text-white leading-none px-0.5 whitespace-nowrap",
+                    children: formatCurrency(profile.cash)
+                  }),
+                  /* @__PURE__ */ jsx9("button", {
+                    type: "button",
+                    "data-testid": "hud-cash-plus-btn",
+                    onClick: onOpenShop,
+                    "aria-label": "Open Shop Management",
+                    title: "Manage Shop & Revenue",
+                    className: "flex h-5 w-5 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 border border-white/55 text-white hover:brightness-110 active:scale-90 transition-all cursor-pointer",
+                    children: /* @__PURE__ */ jsx9(HudPlus, { className: "h-3 w-3 sm:h-3.5 sm:w-3.5 stroke-[3]", "aria-hidden": "true" })
+                  })
+                ]
+              }),
+              /* @__PURE__ */ jsxs7("div", {
+                "data-testid": "hud-daily-income",
+                title: incomeTooltip,
+                "aria-label": incomeTooltip,
+                className: "lg-capsule flex items-center gap-1.5 rounded-full px-2 sm:px-2.5 py-1 text-white shrink-0",
+                children: [
+                  /* @__PURE__ */ jsx9("div", { className: "flex h-5 w-5 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-emerald-400 to-teal-600 border border-white/35", children: /* @__PURE__ */ jsx9(HudTrending, { className: "h-3 w-3 sm:h-3.5 sm:w-3.5 text-white", "aria-hidden": "true" }) }),
+                  /* @__PURE__ */ jsxs7("div", { className: "flex flex-col leading-none", children: [
+                    /* @__PURE__ */ jsx9("span", { className: "lg-text hidden lg:inline text-[9px] font-semibold text-white/90 whitespace-nowrap", children: "Today Income" }),
+                    /* @__PURE__ */ jsx9("span", { className: "lg-text lg:hidden text-[8px] font-semibold text-white/90 whitespace-nowrap", children: "Today" }),
+                    /* @__PURE__ */ jsx9("span", { className: "lg-text font-mono-num text-[11px] sm:text-xs font-extrabold text-white mt-0.5 whitespace-nowrap", children: formatCurrency(todayRevenue) })
+                  ] })
+                ]
+              })
             ]
-          }),
-          /* @__PURE__ */ jsxs7("div", { className: "hidden lg:block lg-capsule rounded-full px-3 py-1.5 text-[11px] font-medium text-white/95 whitespace-nowrap lg-text", children: [
-            "WASD · ", sprintKey, " Run · Space Jump · ", interactKey, " Act · V Cam · Scroll Zoom"
+          }
+        ),
+
+        /* Game Time + System Controls */
+        /* @__PURE__ */ jsxs7(
+          "div",
+          {
+            className: "hud-area-sys pointer-events-auto flex items-center gap-1.5 shrink-0",
+            children: [
+              /* @__PURE__ */ jsxs7("div", {
+                "data-testid": "hud-day-clock",
+                className: "lg-capsule flex items-center gap-1.5 rounded-full px-2 sm:px-2.5 py-1.5 text-white whitespace-nowrap shrink-0",
+                children: [
+                  /* @__PURE__ */ jsx9(HudCalendar, { className: "hidden md:block h-3.5 w-3.5 text-sky-100 shrink-0", "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsxs7("span", { className: "lg-text font-mono-num text-[11px] font-bold hidden min-[480px]:inline", children: ["Day ", dayNumber] }),
+                  /* @__PURE__ */ jsxs7("span", { className: "lg-text font-mono-num text-[10px] font-bold min-[480px]:hidden", children: ["D", dayNumber] }),
+                  /* @__PURE__ */ jsx9("span", { className: "h-3 w-px bg-white/40", "aria-hidden": "true" }),
+                  isNightIcon
+                    ? /* @__PURE__ */ jsx9(HudMoon, { className: "h-3.5 w-3.5 text-indigo-200 shrink-0", "aria-hidden": "true" })
+                    : /* @__PURE__ */ jsx9(HudSun, { className: "h-3.5 w-3.5 text-amber-300 shrink-0", "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx9("span", { className: "lg-text font-mono-num text-[10px] sm:text-[11px] font-bold", children: dayClockLabel })
+                ]
+              }),
+              networkState === "offline" && /* @__PURE__ */ jsx9("div", {
+                "data-testid": "hud-network-status",
+                title: isGuest ? "Offline Guest Save" : `Offline (${pendingSyncCount} queued)`,
+                className: "lg-circle-btn flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-amber-200 shrink-0",
+                children: /* @__PURE__ */ jsx9(WifiOff, { className: "h-3.5 w-3.5", "aria-hidden": "true" })
+              }),
+              /* @__PURE__ */ jsx9("button", {
+                type: "button",
+                "data-testid": "hud-pause-btn",
+                onClick: onOpenPause,
+                "aria-label": "Pause Game",
+                className: "lg-circle-btn lg-circle-btn-top flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-white cursor-pointer shrink-0",
+                children: /* @__PURE__ */ jsx9(Pause, { className: "h-3.5 w-3.5 sm:h-4 sm:w-4 fill-white/90", "aria-hidden": "true" })
+              }),
+              /* @__PURE__ */ jsx9("button", {
+                type: "button",
+                "data-testid": "hud-settings-btn",
+                onClick: onOpenSettings,
+                "aria-label": "Open Game Settings",
+                className: "lg-circle-btn lg-circle-btn-top flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-white cursor-pointer shrink-0",
+                children: /* @__PURE__ */ jsx9(Settings, { className: "h-3.5 w-3.5 sm:h-4 sm:w-4", "aria-hidden": "true" })
+              })
+            ]
+          }
+        )
+      ] }),
+
+      /* Row 2: Independent Middle Side Nav Lane (Profile mathematically CANNOT overlap Top HUD!) */
+      /* @__PURE__ */ jsxs7("div", { className: "min-h-0 flex items-start justify-between gap-2 pt-2 pb-1 overflow-hidden", children: [
+        /* @__PURE__ */ jsx9("nav", {
+          "aria-label": "Shop Navigation",
+          className: "pointer-events-auto lg-nav-stack flex flex-col gap-1.5 shrink-0",
+          children: leftNavItems.map(renderNavPill)
+        }),
+
+        /* Center non-blocking nav banner (optional active map marker) */
+        /* @__PURE__ */ jsx9("div", { className: "flex-1 flex justify-center min-w-0 px-1", children: activeDestination && navDistance !== null && /* @__PURE__ */ jsxs7("div", {
+          "data-testid": "hud-nav-banner",
+          className: "pointer-events-auto lg-capsule flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] text-white max-w-full",
+          children: [
+            /* @__PURE__ */ jsx9(Navigation2, { className: "h-3 w-3 text-sky-200 shrink-0", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx9("span", { className: "truncate max-w-[120px] font-semibold", children: activeDestination.label }),
+            /* @__PURE__ */ jsxs7("span", { className: "font-mono-num font-bold text-sky-100 shrink-0", children: [navDistance, "m"] }),
+            /* @__PURE__ */ jsx9("button", {
+              type: "button",
+              onClick: onClearDestination,
+              "aria-label": "Clear destination marker",
+              className: "ml-0.5 font-bold hover:text-amber-200 cursor-pointer shrink-0",
+              children: "\xD7"
+            })
+          ]
+        }) }),
+
+        /* Right Nav Stack */
+        /* @__PURE__ */ jsx9("nav", {
+          "aria-label": "Player Navigation",
+          className: "pointer-events-auto lg-nav-stack flex flex-col items-end gap-1.5 shrink-0",
+          children: rightNavItems.map(renderNavPill)
+        })
+      ] }),
+
+      /* Row 3: Platform-Specific Bottom Controls */
+      isTouchMobile ? /* @__PURE__ */ jsxs7("footer", {
+        className: "flex w-full items-end justify-between gap-2 min-w-0",
+        children: [
+          rightJoystick ? mobileActionsNode : joystickNode,
+          /* @__PURE__ */ jsx9("div", { className: "flex flex-col items-center justify-end pb-0.5 min-w-0", children: cameraSelectorNode }),
+          rightJoystick ? joystickNode : mobileActionsNode
+        ]
+      }) : /* @__PURE__ */ jsxs7("footer", {
+        className: "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 w-full",
+        children: [
+          /* Desktop Left: District / Shop / Indoors */
+          /* @__PURE__ */ jsxs7("div", { className: "flex items-center gap-1.5 justify-self-start lg-capsule rounded-full px-3 py-1.5 text-[11px] text-white min-w-0 max-w-full", children: [
+            /* @__PURE__ */ jsx9(MapPin2, { className: "h-3.5 w-3.5 text-emerald-300 shrink-0", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx9("span", { className: "lg-text font-semibold whitespace-nowrap", children: telemetry.currentDistrict }),
+            /* @__PURE__ */ jsx9("span", { "aria-hidden": "true", className: "text-white/55 hidden sm:inline", children: "\xB7" }),
+            /* @__PURE__ */ jsx9("span", { className: "lg-text text-white/90 truncate max-w-[140px] hidden sm:inline", children: shop.shopName }),
+            telemetry.isInsideShop && /* @__PURE__ */ jsxs7(Fragment2, { children: [
+              /* @__PURE__ */ jsx9("span", { "aria-hidden": "true", className: "text-white/55", children: "\xB7" }),
+              /* @__PURE__ */ jsx9("span", { className: "rounded-full bg-emerald-400/30 border border-emerald-200/60 px-2 py-0.5 text-[9px] font-bold text-emerald-50", children: "Indoors" })
+            ] })
+          ] }),
+
+          /* Desktop Center: Slim Camera Mode Selector */
+          cameraSelectorNode,
+
+          /* Desktop Right: Contextual Interact + Keyboard Hint */
+          /* @__PURE__ */ jsxs7("div", { className: "flex items-center justify-self-end gap-1.5 shrink-0", children: [
+            telemetry.nearbyZone && /* @__PURE__ */ jsxs7("button", {
+              type: "button",
+              "data-testid": "interact-button",
+              onClick: handleInteractClick,
+              className: "pointer-events-auto lg-circle-btn-ready flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold text-white cursor-pointer",
+              children: [
+                /* @__PURE__ */ jsx9("span", { className: "rounded bg-black/25 px-1.5 py-0.5 font-mono-num text-[10px]", children: interactKey }),
+                /* @__PURE__ */ jsx9("span", { className: "whitespace-nowrap", children: telemetry.nearbyZone.actionLabel })
+              ]
+            }),
+            /* @__PURE__ */ jsxs7("div", { className: "hidden lg:block lg-capsule rounded-full px-3 py-1.5 text-[10px] font-medium text-white/95 whitespace-nowrap lg-text", children: [
+              "WASD · ", sprintKey, " Run · Space Jump · ", interactKey, " Act · V Cam · Scroll Zoom"
+            ] })
           ] })
-        ] })
-      ] })
-    ] })
-  ] });
+        ]
+      })
+    ]
+  });
 }
 
 // src/ui/LeaderboardModal.tsx
