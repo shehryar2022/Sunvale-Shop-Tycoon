@@ -1097,8 +1097,9 @@ service cloud.firestore {
       match /members/{uid} {
         allow get, list: if isAuthenticated();
         allow create: if isAuthenticated() && uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'joinedAt', 'pwHash'])
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'joinedAt', 'pwHash', 'plotIndex'])
           && request.resource.data.uid == uid
+          && (!('plotIndex' in request.resource.data) || (request.resource.data.plotIndex is int && request.resource.data.plotIndex >= 0 && request.resource.data.plotIndex <= 4))
           && (get(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount < get(/databases/$(database)/documents/rooms/$(roomId)).data.capacity
               || getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == uid && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.playerCount == 1)
           && (!exists(/databases/$(database)/documents/rooms/$(roomId)/secret/pw)
@@ -1116,6 +1117,37 @@ service cloud.firestore {
           && request.resource.data.x is number && request.resource.data.z is number
           && request.resource.data.x > -400 && request.resource.data.x < 400
           && request.resource.data.z > -400 && request.resource.data.z < 400;
+        allow delete: if isAuthenticated() && (uid == request.auth.uid
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid);
+      }
+      // Public storefront metadata for live 5-plot multiplayer rendering (never stores cash, bag, or private inventory).
+      match /shops/{uid} {
+        allow read: if isAuthenticated() && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+        allow create, update: if isAuthenticated() && uid == request.auth.uid
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(uid))
+          && request.resource.data.keys().hasOnly(['uid', 'ownerName', 'shopName', 'shopLevel', 'plotIndex', 'updatedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 40
+          && request.resource.data.shopName is string && request.resource.data.shopName.size() >= 1 && request.resource.data.shopName.size() <= 40
+          && request.resource.data.shopLevel is int && request.resource.data.shopLevel >= 1 && request.resource.data.shopLevel <= 5
+          && request.resource.data.plotIndex is int && request.resource.data.plotIndex >= 0 && request.resource.data.plotIndex <= 4
+          && request.resource.data.updatedAt is number;
+        allow delete: if isAuthenticated() && (uid == request.auth.uid
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid);
+      }
+      // Public character outfit appearance for live multiplayer sync (no cash, bag, or private data).
+      match /looks/{uid} {
+        allow read: if isAuthenticated() && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+        allow create, update: if isAuthenticated() && uid == request.auth.uid
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(uid))
+          && request.resource.data.keys().hasOnly([
+            'uid', 'gender', 'hairStyle', 'hairColor', 'skinTone',
+            'topStyle', 'topColor', 'bottomStyle', 'bottomColor',
+            'shoeStyle', 'shoeColor', 'accessory', 'wearApron', 'updatedAt'
+          ])
+          && request.resource.data.uid == uid
+          && request.resource.data.gender in ['male', 'female']
+          && request.resource.data.updatedAt is number;
         allow delete: if isAuthenticated() && (uid == request.auth.uid
           || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid);
       }

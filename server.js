@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import {
   resolvePublicFirebaseConfig,
   validateCheckoutPayload,
-  validateSalePayload
+  validateSalePayload,
+  validateWardrobePurchasePayload
 } from "./lib/gameValidation.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -58,6 +59,11 @@ app.post("/api/market/validate-checkout", (req, res) => {
 
 app.post("/api/shop/validate-sale", (req, res) => {
   const result = validateSalePayload(req.body);
+  return res.status(result.status).json(result.payload);
+});
+
+app.post("/api/wardrobe/validate-purchase", (req, res) => {
+  const result = validateWardrobePurchasePayload(req.body);
   return res.status(result.status).json(result.payload);
 });
 
