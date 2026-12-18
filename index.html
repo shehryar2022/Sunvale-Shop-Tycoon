@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
 <title>Sunvale Shop Tycoon</title>
 <meta name="description" content="A low-poly 3D shop tycoon game: explore Sunvale City, run your own shop, and climb the global business leaderboard." />
 <meta property="og:title" content="Sunvale Shop Tycoon" />
@@ -19,6 +19,68 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style id="app-viewport-lock">
+  html, body, #root {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    background-color: #0f172a;
+  }
+  canvas {
+    touch-action: none;
+  }
+  button, a, input, select, textarea, label {
+    touch-action: manipulation;
+  }
+  /* Subtle, clean internal scrollbars for mobile & desktop panels */
+  .overflow-y-auto,
+  .overflow-auto {
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.42) transparent;
+  }
+  .dark .overflow-y-auto,
+  .dark .overflow-auto {
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
+  .overflow-y-auto::-webkit-scrollbar,
+  .overflow-auto::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  .overflow-y-auto::-webkit-scrollbar-track,
+  .overflow-auto::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .overflow-y-auto::-webkit-scrollbar-thumb,
+  .overflow-auto::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.38);
+    border-radius: 9999px;
+  }
+  .dark .overflow-y-auto::-webkit-scrollbar-thumb,
+  .dark .overflow-auto::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.32);
+  }
+  .overflow-x-auto {
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .overflow-x-auto::-webkit-scrollbar {
+    display: none;
+  }
+</style>
 <!-- Tailwind CSS 4.3.5 in-browser compiler (compiles the stylesheet below + classes used by the app) -->
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
 <style type="text/tailwindcss">
@@ -55,6 +117,8 @@
   html,
   body,
   #root {
+    position: fixed;
+    inset: 0;
     width: 100%;
     height: 100%;
     height: 100dvh;
@@ -69,7 +133,6 @@
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
-    touch-action: none;
   }
 
   .dark body {
@@ -230,18 +293,44 @@
 }
 
 .modal-safe-pad {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-  padding-left: max(0.75rem, env(safe-area-inset-left));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
-/* Smooth scrolling inside modal content while locking outer viewport */
+@media (min-width: 640px) {
+  .modal-safe-pad {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+}
+
+/* Smooth scrolling inside internal modal/menu content while keeping outer viewport fixed */
 .glass-panel .overflow-y-auto,
 .glass-panel .overflow-auto {
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
+}
+.glass-panel .overflow-x-auto {
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.hud-safe-top {
+  top: max(0.5rem, env(safe-area-inset-top));
+}
+.hud-safe-bottom-right {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  right: max(0.75rem, env(safe-area-inset-right));
+}
+.hud-safe-notice-top {
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 4.25rem);
 }
 
 /* Unified Reference Apple Liquid Glass Gameplay HUD (Grid-locked, zero overlap) */
@@ -1865,22 +1954,23 @@ function WhatsNewModal({ onClose }) {
     "aria-modal": "true",
     "aria-labelledby": "whats-new-title",
     children: /* @__PURE__ */ jsxs("div", {
-      className: "glass-panel flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100",
+      className: "glass-panel flex max-h-full sm:max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100",
       children: [
         /* @__PURE__ */ jsxs("div", {
-          className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4",
+          className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4",
           children: [
             /* @__PURE__ */ jsxs("div", {
               className: "flex items-center gap-3",
               children: [
                 /* @__PURE__ */ jsx("div", {
-                  className: "flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
-                  children: /* @__PURE__ */ jsx(SparklesMenu, { className: "h-5 w-5", "aria-hidden": "true" })
+                  className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
+                  children: /* @__PURE__ */ jsx(SparklesMenu, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" })
                 }),
                 /* @__PURE__ */ jsxs("div", {
+                  className: "min-w-0",
                   children: [
-                    /* @__PURE__ */ jsx("h2", { id: "whats-new-title", className: "font-display text-lg font-bold", children: "What's New in Sunvale" }),
-                    /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Recent releases & multiplayer features" })
+                    /* @__PURE__ */ jsx("h2", { id: "whats-new-title", className: "font-display text-base sm:text-lg font-bold truncate", children: "What's New in Sunvale" }),
+                    /* @__PURE__ */ jsx("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: "Recent releases & multiplayer features" })
                   ]
                 })
               ]
@@ -1889,13 +1979,13 @@ function WhatsNewModal({ onClose }) {
               type: "button",
               onClick: onClose,
               "aria-label": "Close What's New",
-              className: "min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-white/10 cursor-pointer",
+              className: "shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-white/10 cursor-pointer",
               children: /* @__PURE__ */ jsx(XMenu, { className: "h-5 w-5" })
             })
           ]
         }),
         /* @__PURE__ */ jsx("div", {
-          className: "flex-1 overflow-y-auto p-6 space-y-4",
+          className: "flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-3 sm:space-y-4",
           children: CHANGELOG_ITEMS.map((entry) => /* @__PURE__ */ jsxs("div", {
             className: "neu-card rounded-2xl p-4 space-y-2.5",
             children: [
@@ -2016,9 +2106,9 @@ function MainMenu({
   if (exitedStandby) {
     return /* @__PURE__ */ jsx("div", {
       "data-testid": "exit-standby-screen",
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/55 modal-safe-pad backdrop-blur-xs",
       children: /* @__PURE__ */ jsxs("div", {
-        className: "glass-panel w-full max-w-md rounded-3xl p-7 text-center text-slate-900 dark:text-slate-100 space-y-5",
+        className: "glass-panel max-h-full w-full max-w-md overflow-y-auto rounded-2xl sm:rounded-3xl p-5 sm:p-7 text-center text-slate-900 dark:text-slate-100 space-y-4 sm:space-y-5",
         children: [
           /* @__PURE__ */ jsx("div", { className: "mx-auto flex justify-center", children: /* @__PURE__ */ jsx(BrandLogoMark, {}) }),
           /* @__PURE__ */ jsxs("div", {
@@ -2045,10 +2135,10 @@ function MainMenu({
 
   return /* @__PURE__ */ jsxs("div", {
     "data-testid": "main-menu",
-    className: "fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto liquid-studio-backdrop safe-hud-pad",
+    className: "fixed inset-0 z-20 flex flex-col gap-2 overflow-hidden liquid-studio-backdrop safe-hud-pad",
     children: [
       /* @__PURE__ */ jsxs("header", {
-        className: "relative mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 glass-panel rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 text-slate-900 dark:text-slate-100",
+        className: "shrink-0 relative mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 sm:gap-3 glass-panel rounded-2xl px-3 py-2 sm:px-5 sm:py-3 text-slate-900 dark:text-slate-100",
         children: [
           /* @__PURE__ */ jsxs("div", {
             className: "flex items-center gap-3 min-w-0",
@@ -2216,9 +2306,11 @@ function MainMenu({
           })
         ]
       }),
-      /* @__PURE__ */ jsxs("main", {
-        className: "mx-auto my-auto flex w-full max-w-5xl flex-col items-center justify-center py-4 sm:py-6",
-        children: [
+      /* @__PURE__ */ jsx("main", {
+        className: "flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden py-1 sm:py-2",
+        children: /* @__PURE__ */ jsxs("div", {
+          className: "mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center py-1 sm:py-3",
+          children: [
           view === "menu" && /* @__PURE__ */ jsxs("div", {
             "data-testid": "game-mode-welcome",
             className: "mb-5 sm:mb-6 flex w-full flex-col items-center gap-3 text-center",
@@ -2301,7 +2393,7 @@ function MainMenu({
             children: [
               /* @__PURE__ */ jsxs("section", {
                 "data-testid": "single-player-card",
-                className: "glass-panel flex flex-col justify-between rounded-3xl p-5 sm:p-7 text-slate-900 dark:text-slate-100 transition-transform duration-150 hover:-translate-y-0.5",
+                className: "glass-panel flex flex-col justify-between rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-slate-100 transition-transform duration-150 hover:-translate-y-0.5",
                 children: [
                   /* @__PURE__ */ jsxs("div", {
                     className: "space-y-4",
@@ -2396,7 +2488,7 @@ function MainMenu({
               }),
               /* @__PURE__ */ jsxs("section", {
                 "data-testid": "multiplayer-card",
-                className: "glass-panel flex flex-col justify-between rounded-3xl p-5 sm:p-7 text-slate-900 dark:text-slate-100 transition-transform duration-150 hover:-translate-y-0.5",
+                className: "glass-panel flex flex-col justify-between rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-slate-100 transition-transform duration-150 hover:-translate-y-0.5",
                 children: [
                   /* @__PURE__ */ jsxs("div", {
                     className: "space-y-4",
@@ -2524,10 +2616,10 @@ function MainMenu({
               setView("lobby");
             }
           })
-        ]
+        ] })
       }),
       /* @__PURE__ */ jsx("footer", {
-        className: "mx-auto w-full max-w-3xl pt-2",
+        className: "shrink-0 mx-auto w-full max-w-3xl pt-0.5",
         children: /* @__PURE__ */ jsxs("nav", {
           "aria-label": "Main Menu Navigation",
           className: "glass-panel grid grid-cols-6 gap-0.5 sm:gap-1 rounded-2xl p-1 sm:p-1.5 text-slate-800 dark:text-slate-100",
@@ -2601,12 +2693,12 @@ function MainMenu({
       whatsNewOpen && /* @__PURE__ */ jsx(WhatsNewModal, { onClose: () => setWhatsNewOpen(false) }),
       confirmSignOutOpen && /* @__PURE__ */ jsx("div", {
         "data-testid": "confirm-signout-modal",
-        className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs",
+        className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 modal-safe-pad backdrop-blur-xs",
         role: "dialog",
         "aria-modal": "true",
         "aria-labelledby": "confirm-signout-title",
         children: /* @__PURE__ */ jsxs("div", {
-          className: "glass-panel w-full max-w-sm rounded-3xl p-6 text-slate-900 dark:text-slate-100 space-y-4",
+          className: "glass-panel max-h-full overflow-y-auto w-full max-w-sm rounded-2xl sm:rounded-3xl p-5 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4",
           children: [
             /* @__PURE__ */ jsxs("div", {
               className: "flex items-center gap-3",
@@ -2729,10 +2821,10 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
 
   return /* @__PURE__ */ jsxs("div", {
     "data-testid": "multiplayer-lobby",
-    className: "glass-panel w-full max-w-4xl rounded-3xl p-5 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4",
+    className: "glass-panel flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 text-slate-900 dark:text-slate-100 gap-3 sm:gap-4",
     children: [
       /* @__PURE__ */ jsxs("div", {
-        className: "flex flex-wrap items-center justify-between gap-3",
+        className: "shrink-0 flex flex-wrap items-center justify-between gap-2 sm:gap-3",
         children: [
           /* @__PURE__ */ jsxs("div", {
             className: "flex items-center gap-3",
@@ -2783,7 +2875,7 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
         ]
       }),
       /* @__PURE__ */ jsxs("div", {
-        className: "grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]",
+        className: "shrink-0 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto]",
         children: [
           /* @__PURE__ */ jsxs("div", {
             className: "relative",
@@ -2811,7 +2903,7 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
       }),
       /* @__PURE__ */ jsxs("form", {
         onSubmit: handleJoinByCode,
-        className: "neu-card flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-2xl p-2.5",
+        className: "shrink-0 neu-card flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-2xl p-2.5",
         children: [
           /* @__PURE__ */ jsx(KeyRound, { className: "ml-1.5 h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0", "aria-hidden": "true" }),
           /* @__PURE__ */ jsx("input", {
@@ -2832,7 +2924,7 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
       }),
       err && /* @__PURE__ */ jsx("p", {
         role: "alert",
-        className: "rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-950/60 px-3.5 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200",
+        className: "shrink-0 rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-950/60 px-3.5 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200",
         children: err
       }),
       rooms === null ? /* @__PURE__ */ jsx("div", {
@@ -2846,7 +2938,7 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
           /* @__PURE__ */ jsx("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Create a room to invite friends into Sunvale City." })
         ]
       }) : /* @__PURE__ */ jsx("ul", {
-        className: "max-h-[42dvh] space-y-2.5 overflow-y-auto pr-1",
+        className: "flex-1 min-h-0 space-y-2.5 overflow-y-auto pr-1",
         children: list.map((r) => {
           const isFull = r.playerCount >= r.capacity;
           return /* @__PURE__ */ jsxs("li", {
@@ -2898,7 +2990,7 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
         })
       }),
       pwPromptRoom && /* @__PURE__ */ jsx("div", {
-        className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs",
+        className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 modal-safe-pad backdrop-blur-xs",
         role: "dialog",
         "aria-modal": "true",
         "aria-labelledby": "room-pw-title",
@@ -2907,7 +2999,7 @@ function Lobby({ initialFocusCode = false, onBack, onCreate, onJoined }) {
             e.preventDefault();
             void attemptJoin(pwPromptRoom.id, pwInput);
           },
-          className: "glass-panel w-full max-w-sm rounded-3xl p-6 text-slate-900 dark:text-slate-100 space-y-4",
+          className: "glass-panel max-h-full overflow-y-auto w-full max-w-sm rounded-2xl sm:rounded-3xl p-5 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4",
           children: [
             /* @__PURE__ */ jsxs("div", {
               className: "flex items-center gap-3",
@@ -2983,7 +3075,7 @@ function Create({ onBack, onDone }) {
   return /* @__PURE__ */ jsxs("form", {
     onSubmit: go,
     "data-testid": "create-room-panel",
-    className: "glass-panel w-full max-w-lg rounded-3xl p-5 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4",
+    className: "glass-panel max-h-full overflow-y-auto w-full max-w-lg rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-slate-100 space-y-3.5 sm:space-y-4",
     children: [
       /* @__PURE__ */ jsxs("div", {
         className: "flex items-center gap-3",
@@ -3173,10 +3265,10 @@ function RoomView({ id, onLeft, onEnter }) {
 
   return /* @__PURE__ */ jsxs("div", {
     "data-testid": "room-lobby-view",
-    className: "glass-panel w-full max-w-2xl rounded-3xl p-5 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4",
+    className: "glass-panel flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-slate-100 gap-3 sm:gap-4",
     children: [
       /* @__PURE__ */ jsxs("div", {
-        className: "flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 pb-4",
+        className: "shrink-0 flex flex-wrap items-start justify-between gap-2 sm:gap-3 border-b border-slate-200/80 dark:border-white/10 pb-3 sm:pb-4",
         children: [
           /* @__PURE__ */ jsxs("div", {
             className: "min-w-0",
@@ -3212,11 +3304,11 @@ function RoomView({ id, onLeft, onEnter }) {
         ]
       }),
       /* @__PURE__ */ jsxs("div", {
-        className: "space-y-2",
+        className: "flex-1 min-h-0 flex flex-col gap-2 overflow-hidden",
         children: [
-          /* @__PURE__ */ jsx("div", { className: "text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400", children: "5 City Land Plots" }),
+          /* @__PURE__ */ jsx("div", { className: "shrink-0 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400", children: "5 City Land Plots" }),
           /* @__PURE__ */ jsx("div", {
-            className: "grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-0.5",
+            className: "grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto pr-0.5",
             children: plotSummaries.map((ps) => /* @__PURE__ */ jsxs("div", {
               className: `neu-card flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 ${ps.occupied ? "border-emerald-400/35" : "opacity-75"}`,
               children: [
@@ -3250,14 +3342,14 @@ function RoomView({ id, onLeft, onEnter }) {
         ]
       }),
       /* @__PURE__ */ jsxs("div", {
-        className: "flex items-start gap-2 rounded-2xl border border-sky-200 dark:border-sky-500/25 bg-sky-50/75 dark:bg-sky-950/40 px-3.5 py-2.5 text-xs text-sky-900 dark:text-sky-200",
+        className: "shrink-0 flex items-start gap-2 rounded-2xl border border-sky-200 dark:border-sky-500/25 bg-sky-50/75 dark:bg-sky-950/40 px-3.5 py-2 text-xs text-sky-900 dark:text-sky-200",
         children: [
           /* @__PURE__ */ jsx(MenuShieldCheck, { className: "h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
           /* @__PURE__ */ jsx("span", { children: "Strict 5-plot city: each player receives their own dedicated walk-in shop plot. Leaving frees only your active plot — your saved shop and progress stay intact." })
         ]
       }),
       /* @__PURE__ */ jsxs("div", {
-        className: "flex flex-wrap gap-2.5 pt-1",
+        className: "shrink-0 flex flex-wrap gap-2.5 pt-1",
         children: [
           /* @__PURE__ */ jsxs("button", {
             type: "button",
@@ -8312,13 +8404,13 @@ function BagModal({ bag, bagCapacity, onGoToShop, onClose }) {
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "bag-modal-title",
-      children: /* @__PURE__ */ jsxs3("div", { className: "glass-panel flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs3("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-5 sm:px-6 py-4", children: [
-          /* @__PURE__ */ jsxs3("div", { className: "flex items-center gap-3", children: [
-            /* @__PURE__ */ jsx3("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300", children: /* @__PURE__ */ jsx3(Backpack, { className: "h-5 w-5", "aria-hidden": "true" }) }),
-            /* @__PURE__ */ jsxs3("div", { children: [
-              /* @__PURE__ */ jsx3("h2", { id: "bag-modal-title", className: "font-display text-lg font-bold text-slate-900 dark:text-white", children: "Player Bag" }),
-              /* @__PURE__ */ jsx3("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Carry wholesale inventory safely back to your shop" })
+      children: /* @__PURE__ */ jsxs3("div", { className: "glass-panel flex max-h-full sm:max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs3("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4", children: [
+          /* @__PURE__ */ jsxs3("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0", children: [
+            /* @__PURE__ */ jsx3("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300", children: /* @__PURE__ */ jsx3(Backpack, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
+            /* @__PURE__ */ jsxs3("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ jsx3("h2", { id: "bag-modal-title", className: "font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate", children: "Player Bag" }),
+              /* @__PURE__ */ jsx3("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: "Carry wholesale inventory safely back to your shop" })
             ] })
           ] }),
           /* @__PURE__ */ jsx3(
@@ -8327,12 +8419,12 @@ function BagModal({ bag, bagCapacity, onGoToShop, onClose }) {
               type: "button",
               onClick: onClose,
               "aria-label": "Close Player Bag",
-              className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer",
+              className: "shrink-0 flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer",
               children: /* @__PURE__ */ jsx3(X, { className: "h-5 w-5" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs3("div", { className: "flex-1 overflow-y-auto p-5 sm:p-6 space-y-5", children: [
+        /* @__PURE__ */ jsxs3("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5", children: [
           /* @__PURE__ */ jsxs3("div", { className: "neu-card rounded-2xl p-4 space-y-2.5", children: [
             /* @__PURE__ */ jsxs3("div", { className: "flex items-center justify-between text-xs font-semibold", children: [
               /* @__PURE__ */ jsxs3("span", { className: "text-slate-700 dark:text-slate-300", children: [
@@ -8385,7 +8477,7 @@ function BagModal({ bag, bagCapacity, onGoToShop, onClose }) {
             item.id
           )) })
         ] }),
-        onGoToShop && /* @__PURE__ */ jsxs3("div", { className: "border-t border-slate-200/80 dark:border-white/10 bg-white/50 dark:bg-slate-900/50 px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3", children: [
+        onGoToShop && /* @__PURE__ */ jsxs3("div", { className: "shrink-0 border-t border-slate-200/80 dark:border-white/10 bg-white/50 dark:bg-slate-900/50 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3", children: [
           /* @__PURE__ */ jsx3("span", { className: "text-xs text-slate-600 dark:text-slate-300", children: "Return to your shop to unload Bag items into Storage." }),
           /* @__PURE__ */ jsx3(
             "button",
@@ -8526,20 +8618,20 @@ function FullMapModal({
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "full-map-title",
-      children: /* @__PURE__ */ jsxs5("div", { className: "glass-panel flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs5("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-5 sm:px-6 py-4", children: [
-          /* @__PURE__ */ jsxs5("div", { className: "flex items-center gap-3 min-w-0", children: [
-            /* @__PURE__ */ jsx5("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-400", children: /* @__PURE__ */ jsx5(Compass, { className: "h-5 w-5", "aria-hidden": "true" }) }),
+      children: /* @__PURE__ */ jsxs5("div", { className: "glass-panel flex max-h-full sm:max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs5("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4", children: [
+          /* @__PURE__ */ jsxs5("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0", children: [
+            /* @__PURE__ */ jsx5("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-400", children: /* @__PURE__ */ jsx5(Compass, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
             /* @__PURE__ */ jsxs5("div", { className: "min-w-0", children: [
               /* @__PURE__ */ jsx5(
                 "h2",
                 {
                   id: "full-map-title",
-                  className: "font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate",
+                  className: "font-display text-base sm:text-xl font-bold text-slate-900 dark:text-white truncate",
                   children: "Sunvale City Map & Road Routing"
                 }
               ),
-              /* @__PURE__ */ jsxs5("p", { className: "text-xs text-slate-500 dark:text-slate-400 truncate", children: [
+              /* @__PURE__ */ jsxs5("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: [
                 "Current District: ",
                 /* @__PURE__ */ jsx5("span", { className: "font-semibold text-slate-800 dark:text-slate-200", children: currentDistrict }),
                 " ",
@@ -8558,12 +8650,12 @@ function FullMapModal({
               "data-testid": "close-full-map-btn",
               onClick: onClose,
               "aria-label": "Close Full City Map",
-              className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white cursor-pointer",
+              className: "shrink-0 flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white cursor-pointer",
               children: /* @__PURE__ */ jsx5(X2, { className: "h-5 w-5" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsx5("div", { className: "flex-1 overflow-y-auto p-4 sm:p-6", children: /* @__PURE__ */ jsxs5("div", { className: "grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-5 items-start", children: [
+        /* @__PURE__ */ jsx5("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6", children: /* @__PURE__ */ jsxs5("div", { className: "grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-4 sm:gap-5 items-start", children: [
           /* @__PURE__ */ jsx5("div", { className: "rounded-2xl border border-slate-300/80 dark:border-white/15 bg-emerald-950 p-3 shadow-inner", children: /* @__PURE__ */ jsxs5(
             "svg",
             {
@@ -13027,11 +13119,17 @@ var InputHub = class {
       e.preventDefault();
       this.pendingZoomDelta += e.deltaY * 0.01 * this.cameraSensitivity;
     };
+    const onTouchMoveLock = (e) => {
+      if (e.target === this.canvasEl && e.cancelable) {
+        e.preventDefault();
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", clearAll);
     document.addEventListener("visibilitychange", onVisibility);
     canvasEl.addEventListener("pointerdown", onPointerDown);
+    canvasEl.addEventListener("touchmove", onTouchMoveLock, { passive: false });
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
@@ -13042,6 +13140,7 @@ var InputHub = class {
       window.removeEventListener("blur", clearAll);
       document.removeEventListener("visibilitychange", onVisibility);
       canvasEl.removeEventListener("pointerdown", onPointerDown);
+      canvasEl.removeEventListener("touchmove", onTouchMoveLock);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
@@ -14788,6 +14887,9 @@ var GameEngine = class {
     this.renderer.domElement.addEventListener("webglcontextrestored", this.onContextRestored, false);
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(mountEl);
+    this.onViewportResize = () => this.handleResize();
+    window.addEventListener("orientationchange", this.onViewportResize);
+    window.visualViewport?.addEventListener("resize", this.onViewportResize);
     this.camController.updateTitleFlyover(this.camera, 0);
     this.tick();
   }
@@ -15323,6 +15425,10 @@ var GameEngine = class {
     this.renderer.domElement.removeEventListener("webglcontextrestored", this.onContextRestored, false);
     this.detachInput();
     this.resizeObserver.disconnect();
+    if (this.onViewportResize) {
+      window.removeEventListener("orientationchange", this.onViewportResize);
+      window.visualViewport?.removeEventListener("resize", this.onViewportResize);
+    }
     this.remotes?.clear();
     if (this.mpRemotePlots) {
       for (const entry of this.mpRemotePlots.values()) {
@@ -15537,7 +15643,7 @@ function GameCanvas({
     "div",
     {
       ref: mountRef,
-      className: "fixed inset-0 z-0 h-full w-full overflow-hidden bg-sky-200",
+      className: "fixed inset-0 z-0 h-full w-full overflow-hidden touch-none select-none bg-sky-200",
       "aria-label": "Sunvale 3D City World"
     }
   );
@@ -16230,7 +16336,7 @@ function GameHUD({
 
   return /* @__PURE__ */ jsxs7("div", {
     "data-platform": isTouchMobile ? "touch" : "desktop",
-    className: "fixed inset-0 z-10 pointer-events-none grid grid-rows-[auto_minmax(0,1fr)_auto] safe-hud-pad overflow-hidden select-none",
+    className: "fixed inset-0 z-10 pointer-events-none grid grid-rows-[auto_minmax(0,1fr)_auto] safe-hud-pad overflow-hidden touch-none select-none",
     children: [
       /* Row 1: Top HUD — 3 independent non-overlapping grid areas */
       /* @__PURE__ */ jsxs7("header", { className: "hud-top-grid w-full min-w-0", children: [
@@ -16573,27 +16679,27 @@ function LeaderboardModal({
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "leaderboard-modal-title",
-      children: /* @__PURE__ */ jsxs8("div", { className: "glass-panel flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs8("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-5 sm:px-6 py-4", children: [
-          /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-3", children: [
-            /* @__PURE__ */ jsx10("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-400", children: /* @__PURE__ */ jsx10(Trophy2, { className: "h-5 w-5", "aria-hidden": "true" }) }),
-            /* @__PURE__ */ jsxs8("div", { children: [
+      children: /* @__PURE__ */ jsxs8("div", { className: "glass-panel flex max-h-full sm:max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs8("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4", children: [
+          /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0", children: [
+            /* @__PURE__ */ jsx10("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-400", children: /* @__PURE__ */ jsx10(Trophy2, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
+            /* @__PURE__ */ jsxs8("div", { className: "min-w-0", children: [
               /* @__PURE__ */ jsx10(
                 "h2",
                 {
                   id: "leaderboard-modal-title",
-                  className: "font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white",
+                  className: "font-display text-base sm:text-xl font-bold text-slate-900 dark:text-white truncate",
                   children: "Global Business Leaderboard"
                 }
               ),
-              /* @__PURE__ */ jsxs8("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: [
+              /* @__PURE__ */ jsxs8("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: [
                 "Main City Park Monument ·",
                 " ",
                 isGuest ? "Disabled in Guest Mode (Local Entry Only)" : isOfflineMode ? "Offline Session (Global Sync Paused)" : "Live Firestore Rankings"
               ] })
             ] })
           ] }),
-          /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-1.5", children: [
+          /* @__PURE__ */ jsxs8("div", { className: "shrink-0 flex items-center gap-1 sm:gap-1.5", children: [
             !isGuest && /* @__PURE__ */ jsx10(
               "button",
               {
@@ -16616,17 +16722,17 @@ function LeaderboardModal({
             )
           ] })
         ] }),
-        /* @__PURE__ */ jsx10("div", { className: "flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 dark:border-white/10 bg-white/40 dark:bg-slate-900/40 px-5 sm:px-6 py-3", children: METRIC_TABS.map((tab) => /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsx10("div", { className: "shrink-0 flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 dark:border-white/10 bg-white/40 dark:bg-slate-900/40 px-4 sm:px-6 py-2.5 sm:py-3", children: METRIC_TABS.map((tab) => /* @__PURE__ */ jsx10(
           "button",
           {
             type: "button",
             onClick: () => setMetric(tab.id),
-            className: `min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${metric === tab.id ? "bg-slate-900 dark:bg-sky-600 text-white" : "bg-white/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 hover:text-slate-900 dark:hover:text-white"}`,
+            className: `min-h-[34px] sm:min-h-[36px] rounded-xl px-3 sm:px-3.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${metric === tab.id ? "bg-slate-900 dark:bg-sky-600 text-white" : "bg-white/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 hover:text-slate-900 dark:hover:text-white"}`,
             children: tab.label
           },
           tab.id
         )) }),
-        /* @__PURE__ */ jsxs8("div", { className: "flex-1 overflow-y-auto p-5 sm:p-6 space-y-3", children: [
+        /* @__PURE__ */ jsxs8("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6 space-y-3", children: [
           isGuest && /* @__PURE__ */ jsxs8("div", {
             "data-testid": "leaderboard-guest-notice",
             className: "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-300 dark:border-sky-500/40 bg-sky-50/90 dark:bg-sky-950/50 p-3.5 text-xs text-sky-950 dark:text-sky-100",
@@ -16950,8 +17056,8 @@ function MarketModal({
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "market-modal-title",
-      children: /* @__PURE__ */ jsxs10("div", { className: "glass-panel flex h-[92vh] sm:h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs10("div", { className: "flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10 bg-white/50 dark:bg-slate-900/50 px-4 sm:px-6 py-3.5", children: [
+      children: /* @__PURE__ */ jsxs10("div", { className: "glass-panel flex h-full max-h-full sm:h-[88dvh] sm:max-h-[88dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs10("div", { className: "shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10 bg-white/50 dark:bg-slate-900/50 px-3 sm:px-6 py-2.5 sm:py-3.5", children: [
           /* @__PURE__ */ jsxs10("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1", children: [
             /* @__PURE__ */ jsx12("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white shadow-xs", children: /* @__PURE__ */ jsx12(ShoppingBag3, { className: "h-4 w-4 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
             /* @__PURE__ */ jsxs10("div", { className: "min-w-0", children: [
@@ -17028,9 +17134,9 @@ function MarketModal({
           /* @__PURE__ */ jsxs10(
             "div",
             {
-              className: `flex-1 flex flex-col min-w-0 overflow-hidden ${mobileCartOpen ? "hidden lg:flex" : "flex"}`,
+              className: `flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden ${mobileCartOpen ? "hidden lg:flex" : "flex"}`,
               children: [
-                /* @__PURE__ */ jsxs10("div", { className: "border-b border-slate-200/70 dark:border-white/10 bg-white/35 dark:bg-slate-900/35 px-4 sm:px-6 py-3 space-y-2.5", children: [
+                /* @__PURE__ */ jsxs10("div", { className: "shrink-0 border-b border-slate-200/70 dark:border-white/10 bg-white/35 dark:bg-slate-900/35 px-3 sm:px-6 py-2 sm:py-3 space-y-2", children: [
                   /* @__PURE__ */ jsxs10("div", { className: "relative", children: [
                     /* @__PURE__ */ jsx12(
                       Search,
@@ -17062,25 +17168,25 @@ function MarketModal({
                     cat
                   )) })
                 ] }),
-                /* @__PURE__ */ jsxs10("div", { className: "flex-1 overflow-y-auto p-4 sm:p-6 space-y-5", children: [
+                /* @__PURE__ */ jsxs10("div", { className: "flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-5", children: [
                   /* @__PURE__ */ jsx12("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-2", children: MARKET_STALLS.map((stall) => /* @__PURE__ */ jsxs10(
                     "button",
                     {
                       type: "button",
                       onClick: () => setSelectedCategory(stall.category),
-                      className: `rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${selectedCategory === stall.category ? "border-rose-500/60 bg-rose-500/10 dark:bg-rose-500/20" : "border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-white/25"}`,
+                      className: `rounded-xl border p-2 text-left transition-colors cursor-pointer ${selectedCategory === stall.category ? "border-rose-500/60 bg-rose-500/10 dark:bg-rose-500/20" : "border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-white/25"}`,
                       children: [
-                        /* @__PURE__ */ jsx12("div", { className: "text-xs font-bold text-slate-900 dark:text-white truncate", children: stall.name }),
-                        /* @__PURE__ */ jsx12("div", { className: "text-[11px] font-medium text-slate-500 dark:text-slate-400", children: stall.category })
+                        /* @__PURE__ */ jsx12("div", { className: "text-[11px] sm:text-xs font-bold text-slate-900 dark:text-white truncate", children: stall.name }),
+                        /* @__PURE__ */ jsx12("div", { className: "text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate", children: stall.category })
                       ]
                     },
                     stall.id
                   )) }),
-                  filteredProducts.length === 0 ? /* @__PURE__ */ jsxs10("div", { className: "py-12 text-center text-sm text-slate-500 dark:text-slate-400", children: [
+                  filteredProducts.length === 0 ? /* @__PURE__ */ jsxs10("div", { className: "py-10 text-center text-sm text-slate-500 dark:text-slate-400", children: [
                     "No market products match \u201C",
                     searchQuery,
                     "\u201D."
-                  ] }) : /* @__PURE__ */ jsx12("div", { className: "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5", children: filteredProducts.map((item) => {
+                  ] }) : /* @__PURE__ */ jsx12("div", { className: "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3.5", children: filteredProducts.map((item) => {
                     const availableStock = marketStock[item.id] ?? 0;
                     const isLocked = playerLevel < item.unlockLevel;
                     const outOfStock = availableStock <= 0;
@@ -17094,7 +17200,7 @@ function MarketModal({
                       "article",
                       {
                         "data-testid": `product-card-${item.id}`,
-                        className: `neu-card flex flex-col justify-between rounded-2xl p-4 transition-shadow ${unavailable ? "opacity-75" : "hover:shadow-lg"}`,
+                        className: `neu-card flex flex-col justify-between rounded-2xl p-3 sm:p-4 transition-shadow ${unavailable ? "opacity-75" : "hover:shadow-lg"}`,
                         children: [
                           /* @__PURE__ */ jsxs10("div", { children: [
                             /* @__PURE__ */ jsxs10("div", { className: "flex items-start justify-between gap-3", children: [
@@ -17206,9 +17312,9 @@ function MarketModal({
             "aside",
             {
               "aria-label": "Shopping Cart",
-              className: `w-full lg:w-88 shrink-0 flex flex-col border-l border-slate-200/80 dark:border-white/10 bg-white/40 dark:bg-slate-900/45 ${mobileCartOpen ? "flex" : "hidden lg:flex"}`,
+              className: `w-full lg:w-88 shrink-0 min-h-0 flex flex-col overflow-hidden border-l border-slate-200/80 dark:border-white/10 bg-white/40 dark:bg-slate-900/45 ${mobileCartOpen ? "flex" : "hidden lg:flex"}`,
               children: [
-                /* @__PURE__ */ jsxs10("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-slate-900/60 px-4 py-3.5", children: [
+                /* @__PURE__ */ jsxs10("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-slate-900/60 px-3.5 sm:px-4 py-3", children: [
                   /* @__PURE__ */ jsxs10("div", { className: "flex items-center gap-2", children: [
                     /* @__PURE__ */ jsx12(ShoppingCart, { className: "h-4 w-4 text-rose-600 dark:text-rose-400", "aria-hidden": "true" }),
                     /* @__PURE__ */ jsxs10("h3", { className: "font-display text-sm font-bold text-slate-900 dark:text-white", children: [
@@ -17227,7 +17333,7 @@ function MarketModal({
                     }
                   )
                 ] }),
-                /* @__PURE__ */ jsx12("div", { className: "flex-1 overflow-y-auto p-4 space-y-2.5", children: cartStats.rows.length === 0 ? /* @__PURE__ */ jsxs10("div", { className: "py-12 text-center space-y-2", children: [
+                /* @__PURE__ */ jsx12("div", { className: "flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-2.5", children: cartStats.rows.length === 0 ? /* @__PURE__ */ jsxs10("div", { className: "py-10 text-center space-y-2", children: [
                   /* @__PURE__ */ jsx12(ShoppingCart, { className: "mx-auto h-8 w-8 text-slate-400 dark:text-slate-600", "aria-hidden": "true" }),
                   /* @__PURE__ */ jsx12("p", { className: "text-xs font-medium text-slate-500 dark:text-slate-400", children: "Your cart is empty. Pick products from the stalls to get started." })
                 ] }) : cartStats.rows.map(({ item, quantity, unitPrice, lineTotal }) => {
@@ -17287,7 +17393,7 @@ function MarketModal({
                     item.id
                   );
                 }) }),
-                /* @__PURE__ */ jsxs10("div", { className: "border-t border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-slate-900/70 p-4 space-y-3", children: [
+                /* @__PURE__ */ jsxs10("div", { className: "shrink-0 border-t border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-slate-900/70 p-3 sm:p-4 space-y-2.5 sm:space-y-3", children: [
                   /* @__PURE__ */ jsxs10("div", { className: "space-y-1 text-xs", children: [
                     /* @__PURE__ */ jsxs10("div", { className: "flex justify-between text-slate-600 dark:text-slate-400", children: [
                       /* @__PURE__ */ jsx12("span", { children: "Available Cash" }),
@@ -17336,7 +17442,7 @@ function MarketModal({
             }
           )
         ] }),
-        step === "checkout" && /* @__PURE__ */ jsx12("div", { className: "flex-1 overflow-y-auto p-5 sm:p-6", children: /* @__PURE__ */ jsxs10("div", { className: "mx-auto max-w-xl space-y-5", children: [
+        step === "checkout" && /* @__PURE__ */ jsx12("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6", children: /* @__PURE__ */ jsxs10("div", { className: "mx-auto max-w-xl space-y-4 sm:space-y-5", children: [
           /* @__PURE__ */ jsxs10("div", { className: "flex items-center justify-between", children: [
             /* @__PURE__ */ jsxs10("div", { children: [
               /* @__PURE__ */ jsx12("h3", { className: "font-display text-lg font-bold text-slate-900 dark:text-white", children: "Checkout & Payment Confirmation" }),
@@ -17405,7 +17511,7 @@ function MarketModal({
             }
           )
         ] }) }),
-        step === "receipt" && receipt && /* @__PURE__ */ jsx12("div", { className: "flex-1 overflow-y-auto p-5 sm:p-6", children: /* @__PURE__ */ jsxs10(
+        step === "receipt" && receipt && /* @__PURE__ */ jsx12("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6", children: /* @__PURE__ */ jsxs10(
           "div",
           {
             "data-testid": "purchase-receipt",
@@ -17508,7 +17614,7 @@ function PauseModal({
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "pause-modal-title",
-      children: /* @__PURE__ */ jsxs11("div", { className: "glass-panel w-full max-w-sm rounded-3xl p-6 text-slate-900 dark:text-white space-y-5", children: [
+      children: /* @__PURE__ */ jsxs11("div", { className: "glass-panel max-h-full overflow-y-auto w-full max-w-sm rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-white space-y-4 sm:space-y-5", children: [
         /* @__PURE__ */ jsxs11("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-4", children: [
           /* @__PURE__ */ jsxs11("div", { className: "min-w-0", children: [
             /* @__PURE__ */ jsx13("div", { className: "text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400", children: "Game Paused" }),
@@ -17666,17 +17772,17 @@ function PetrolStationModal({ onOpenFullMap, onClose }) {
     "div",
     {
       "data-testid": "petrol-station-modal",
-      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4",
+      className: "fixed inset-0 z-30 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs modal-safe-pad",
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "petrol-modal-title",
-      children: /* @__PURE__ */ jsxs12("div", { className: "glass-panel w-full max-w-md overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs12("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4", children: [
-          /* @__PURE__ */ jsxs12("div", { className: "flex items-center gap-3", children: [
-            /* @__PURE__ */ jsx14("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400", children: /* @__PURE__ */ jsx14(Fuel3, { className: "h-5 w-5", "aria-hidden": "true" }) }),
-            /* @__PURE__ */ jsxs12("div", { children: [
-              /* @__PURE__ */ jsx14("h2", { id: "petrol-modal-title", className: "font-display text-lg font-bold text-slate-900 dark:text-white", children: "Sunvale Westside Petrol Station" }),
-              /* @__PURE__ */ jsx14("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "West Avenue \xB7 Commercial Service Landmark" })
+      children: /* @__PURE__ */ jsxs12("div", { className: "glass-panel flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs12("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4", children: [
+          /* @__PURE__ */ jsxs12("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0", children: [
+            /* @__PURE__ */ jsx14("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400", children: /* @__PURE__ */ jsx14(Fuel3, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
+            /* @__PURE__ */ jsxs12("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ jsx14("h2", { id: "petrol-modal-title", className: "font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate", children: "Sunvale Westside Petrol Station" }),
+              /* @__PURE__ */ jsx14("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: "West Avenue \xB7 Commercial Service Landmark" })
             ] })
           ] }),
           /* @__PURE__ */ jsx14(
@@ -17685,12 +17791,12 @@ function PetrolStationModal({ onOpenFullMap, onClose }) {
               type: "button",
               onClick: onClose,
               "aria-label": "Close Petrol Station Info",
-              className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white cursor-pointer",
+              className: "shrink-0 flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white cursor-pointer",
               children: /* @__PURE__ */ jsx14(X5, { className: "h-5 w-5" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs12("div", { className: "p-6 space-y-4", children: [
+        /* @__PURE__ */ jsxs12("div", { className: "flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4", children: [
           /* @__PURE__ */ jsx14("p", { className: "text-sm leading-relaxed text-slate-600 dark:text-slate-300", children: "You have reached the Westside Fuel & Service Plaza. Delivery vans and commuters pass through West Avenue here on their way to Shopkeeper Row and the Main Market." }),
           /* @__PURE__ */ jsxs12("div", { className: "grid grid-cols-2 gap-3 text-xs", children: [
             /* @__PURE__ */ jsxs12("div", { className: "neu-card rounded-2xl p-3", children: [
@@ -17962,17 +18068,17 @@ function AuthModal({
     role: "dialog",
     "aria-modal": "true",
     "aria-labelledby": "auth-modal-title",
-    className: "fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto liquid-studio-backdrop safe-hud-pad",
+    className: "fixed inset-0 z-50 flex flex-col gap-2 overflow-hidden liquid-studio-backdrop safe-hud-pad",
     children: [
       /* @__PURE__ */ jsxsAuth("div", {
-        className: "mx-auto flex w-full max-w-5xl items-center justify-between gap-3 pt-1",
+        className: "shrink-0 mx-auto flex w-full max-w-5xl items-center justify-between gap-2 pt-0.5",
         children: [
           /* @__PURE__ */ jsxsAuth("div", {
             "data-testid": "auth-required-badge",
-            className: "glass-hud flex min-h-[42px] items-center gap-2 rounded-2xl px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100",
+            className: "glass-hud flex min-h-[40px] items-center gap-2 rounded-2xl px-3 py-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100 min-w-0",
             children: [
-              /* @__PURE__ */ jsxAuth(AuthShieldCheck, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsxAuth("span", { children: linkMode ? "Link Guest Progress to Account" : "Sunvale · Cloud or Offline Guest" })
+              /* @__PURE__ */ jsxAuth(AuthShieldCheck, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsxAuth("span", { className: "truncate", children: linkMode ? "Link Guest Progress to Account" : "Sunvale · Cloud or Offline Guest" })
             ]
           }),
           /* @__PURE__ */ jsxAuth("button", {
@@ -17980,15 +18086,17 @@ function AuthModal({
             "data-testid": "auth-theme-toggle",
             onClick: onToggleTheme,
             "aria-label": theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme",
-            className: "glass-hud flex min-h-[42px] min-w-[42px] items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 hover:opacity-95 transition-opacity cursor-pointer",
+            className: "shrink-0 glass-hud flex min-h-[40px] min-w-[40px] items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 hover:opacity-95 transition-opacity cursor-pointer",
             children: theme === "dark" ? /* @__PURE__ */ jsxAuth(AuthSun, { className: "h-4 w-4 text-amber-400" }) : /* @__PURE__ */ jsxAuth(AuthMoon, { className: "h-4 w-4 text-slate-700" })
           })
         ]
       }),
       /* @__PURE__ */ jsxAuth("div", {
-        className: "mx-auto my-auto w-full max-w-[460px] py-4",
-        children: /* @__PURE__ */ jsxsAuth("div", {
-          className: "glass-panel rounded-3xl p-6 sm:p-7 text-slate-900 dark:text-slate-100 space-y-5",
+        className: "flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden py-1 sm:py-2",
+        children: /* @__PURE__ */ jsxAuth("div", {
+          className: "mx-auto flex min-h-full w-full max-w-[460px] flex-col items-center justify-center py-1 sm:py-3",
+          children: /* @__PURE__ */ jsxsAuth("div", {
+            className: "glass-panel w-full rounded-2xl sm:rounded-3xl p-4 sm:p-7 text-slate-900 dark:text-slate-100 space-y-4 sm:space-y-5",
           children: [
             /* @__PURE__ */ jsxsAuth("div", {
               className: "flex items-center gap-3.5",
@@ -18504,8 +18612,8 @@ function AuthModal({
             })
           ]
         })
-      }),
-      /* @__PURE__ */ jsxAuth("div", { className: "h-4 shrink-0" })
+        })
+      })
     ]
   });
 }
@@ -18546,13 +18654,13 @@ function TasksModal({ profile, shop, onClose }) {
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "tasks-modal-title",
-      children: /* @__PURE__ */ jsxsTask("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxsTask("div", { className: "flex items-center justify-between gap-3 border-b border-slate-200/75 dark:border-white/10 px-5 py-4 shrink-0", children: [
-          /* @__PURE__ */ jsxsTask("div", { className: "flex items-center gap-3 min-w-0", children: [
-            /* @__PURE__ */ jsxTask("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow", children: /* @__PURE__ */ jsxTask(TaskHeaderIcon, { className: "h-5 w-5", "aria-hidden": "true" }) }),
+      children: /* @__PURE__ */ jsxsTask("div", { className: "glass-panel flex max-h-full sm:max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxsTask("div", { className: "flex items-center justify-between gap-2.5 border-b border-slate-200/75 dark:border-white/10 px-4 sm:px-5 py-3 sm:py-4 shrink-0", children: [
+          /* @__PURE__ */ jsxsTask("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0", children: [
+            /* @__PURE__ */ jsxTask("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow", children: /* @__PURE__ */ jsxTask(TaskHeaderIcon, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
             /* @__PURE__ */ jsxsTask("div", { className: "min-w-0", children: [
-              /* @__PURE__ */ jsxTask("h2", { id: "tasks-modal-title", className: "font-display text-lg font-extrabold truncate", children: "Tasks & Milestones" }),
-              /* @__PURE__ */ jsxsTask("p", { className: "text-xs text-slate-500 dark:text-slate-400 truncate", children: [doneCount, " / ", totalCount, " completed \xB7 ", totalXpEarned, " XP earned"] })
+              /* @__PURE__ */ jsxTask("h2", { id: "tasks-modal-title", className: "font-display text-base sm:text-lg font-extrabold truncate", children: "Tasks & Milestones" }),
+              /* @__PURE__ */ jsxsTask("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: [doneCount, " / ", totalCount, " completed \xB7 ", totalXpEarned, " XP earned"] })
             ] })
           ] }),
           /* @__PURE__ */ jsxTask("button", {
@@ -18560,12 +18668,12 @@ function TasksModal({ profile, shop, onClose }) {
             "data-testid": "tasks-close-btn",
             onClick: onClose,
             "aria-label": "Close Tasks",
-            className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer",
+            className: "shrink-0 flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer",
             children: /* @__PURE__ */ jsxTask(TaskClose, { className: "h-5 w-5", "aria-hidden": "true" })
           })
         ] }),
-        /* @__PURE__ */ jsxsTask("div", { className: "px-5 pt-4 pb-3 space-y-3 border-b border-slate-200/60 dark:border-white/10 shrink-0", children: [
-          /* @__PURE__ */ jsxsTask("div", { className: "neu-card rounded-2xl p-3 space-y-1.5", children: [
+        /* @__PURE__ */ jsxsTask("div", { className: "px-4 sm:px-5 pt-3 pb-2.5 space-y-2.5 border-b border-slate-200/60 dark:border-white/10 shrink-0", children: [
+          /* @__PURE__ */ jsxsTask("div", { className: "neu-card rounded-2xl p-2.5 sm:p-3 space-y-1.5", children: [
             /* @__PURE__ */ jsxsTask("div", { className: "flex items-center justify-between text-xs font-bold", children: [
               /* @__PURE__ */ jsxTask("span", { children: "Overall Progress" }),
               /* @__PURE__ */ jsxsTask("span", { className: "font-mono-num text-emerald-700 dark:text-emerald-400", children: [pct, "%"] })
@@ -18579,7 +18687,7 @@ function TasksModal({ profile, shop, onClose }) {
             children: c
           }, c)) })
         ] }),
-        /* @__PURE__ */ jsxTask("div", { className: "flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5", children: filtered.map((m) => {
+        /* @__PURE__ */ jsxTask("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-5 space-y-2.5", children: filtered.map((m) => {
           const done = claimedSet.has(m.id);
           const prog = getTaskProgress(m, profile, shop);
           const progPct = prog ? Math.min(100, Math.round((prog.current / prog.target) * 100)) : done ? 100 : 0;
@@ -18841,8 +18949,8 @@ function WardrobeModal({
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "wardrobe-modal-title",
-      children: /* @__PURE__ */ jsxsWardrobe("div", { className: "glass-panel flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxsWardrobe("div", { className: "flex items-center justify-between gap-3 border-b border-slate-200/75 dark:border-white/10 px-4 py-3 sm:px-6 sm:py-4 shrink-0", children: [
+      children: /* @__PURE__ */ jsxsWardrobe("div", { className: "glass-panel flex h-full max-h-full sm:h-auto sm:max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxsWardrobe("div", { className: "flex items-center justify-between gap-2.5 border-b border-slate-200/75 dark:border-white/10 px-3.5 py-2.5 sm:px-6 sm:py-4 shrink-0", children: [
           /* @__PURE__ */ jsxsWardrobe("div", { className: "flex items-center gap-2.5 min-w-0", children: [
             /* @__PURE__ */ jsxWardrobe("div", { className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white", children: /* @__PURE__ */ jsxWardrobe(WardrobeShirt, { className: "h-4.5 w-4.5", "aria-hidden": "true" }) }),
             /* @__PURE__ */ jsxsWardrobe("div", { className: "min-w-0", children: [
@@ -18850,8 +18958,8 @@ function WardrobeModal({
               /* @__PURE__ */ jsxWardrobe("p", { className: "text-[11px] text-slate-500 dark:text-slate-400 truncate", children: "In-game cash only · Live 3D preview · Syncs in multiplayer" })
             ] })
           ] }),
-          /* @__PURE__ */ jsxsWardrobe("div", { className: "flex items-center gap-2 shrink-0", children: [
-            /* @__PURE__ */ jsxsWardrobe("div", { className: "glass-hud rounded-xl px-3 py-1.5 font-mono-num text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-400", "data-testid": "wardrobe-cash", children: [
+          /* @__PURE__ */ jsxsWardrobe("div", { className: "flex items-center gap-1.5 sm:gap-2 shrink-0", children: [
+            /* @__PURE__ */ jsxsWardrobe("div", { className: "glass-hud rounded-xl px-2.5 py-1.5 font-mono-num text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-400", "data-testid": "wardrobe-cash", children: [
               formatCurrency(playerCash)
             ] }),
             /* @__PURE__ */ jsxWardrobe("button", {
@@ -18864,9 +18972,9 @@ function WardrobeModal({
             })
           ] })
         ] }),
-        /* @__PURE__ */ jsxsWardrobe("div", { className: "flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-[310px_1fr] gap-4 p-3.5 sm:p-5 min-h-0", children: [
-          /* @__PURE__ */ jsxsWardrobe("div", { className: "flex flex-col gap-3", children: [
-            /* @__PURE__ */ jsxWardrobe("div", { className: "h-[240px] sm:h-[290px] md:h-[340px] w-full shrink-0", children: /* @__PURE__ */ jsxWardrobe(WardrobePreviewCanvas, { style: liveStyle }) }),
+        /* @__PURE__ */ jsxsWardrobe("div", { className: "flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-[290px_1fr] gap-3 sm:gap-4 p-3 sm:p-5", children: [
+          /* @__PURE__ */ jsxsWardrobe("div", { className: "flex flex-col gap-2.5 md:min-h-0 md:overflow-y-auto md:pr-0.5", children: [
+            /* @__PURE__ */ jsxWardrobe("div", { className: "h-[180px] sm:h-[250px] md:h-[310px] w-full shrink-0", children: /* @__PURE__ */ jsxWardrobe(WardrobePreviewCanvas, { style: liveStyle }) }),
             /* @__PURE__ */ jsxsWardrobe("div", { className: "neu-card rounded-2xl p-3 space-y-2.5", children: [
               /* @__PURE__ */ jsxsWardrobe("div", { className: "grid grid-cols-2 gap-1.5", children: [
                 /* @__PURE__ */ jsxWardrobe("button", {
@@ -18927,21 +19035,21 @@ function WardrobeModal({
               ] })
             ] })
           ] }),
-          /* @__PURE__ */ jsxsWardrobe("div", { className: "flex flex-col gap-3 min-w-0", children: [
+          /* @__PURE__ */ jsxsWardrobe("div", { className: "flex flex-col gap-2.5 min-w-0 md:min-h-0 md:overflow-hidden", children: [
             feedback && /* @__PURE__ */ jsxWardrobe("div", {
               role: "status",
               "data-testid": "wardrobe-feedback",
-              className: `rounded-2xl px-3.5 py-2 text-xs font-semibold ${feedback.type === "err" ? "bg-rose-500/15 text-rose-800 dark:text-rose-200 border border-rose-400/30" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/30"}`,
+              className: `shrink-0 rounded-2xl px-3.5 py-2 text-xs font-semibold ${feedback.type === "err" ? "bg-rose-500/15 text-rose-800 dark:text-rose-200 border border-rose-400/30" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/30"}`,
               children: feedback.text
             }),
-            /* @__PURE__ */ jsxWardrobe("div", { className: "flex items-center gap-1.5 overflow-x-auto pb-1", children: CLOTHING_CATEGORIES.map((cat) => /* @__PURE__ */ jsxWardrobe("button", {
+            /* @__PURE__ */ jsxWardrobe("div", { className: "shrink-0 flex items-center gap-1.5 overflow-x-auto pb-1", children: CLOTHING_CATEGORIES.map((cat) => /* @__PURE__ */ jsxWardrobe("button", {
               type: "button",
               "data-testid": `wardrobe-cat-${cat.id}`,
               onClick: () => setActiveCategory(cat.id),
-              className: `min-h-[36px] shrink-0 rounded-xl px-3 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${activeCategory === cat.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "bg-white/50 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/20"}`,
+              className: `min-h-[34px] shrink-0 rounded-xl px-3 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${activeCategory === cat.id ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "bg-white/50 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/20"}`,
               children: cat.label
             }, cat.id)) }),
-            /* @__PURE__ */ jsxWardrobe("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 overflow-y-auto pr-0.5 max-h-[52dvh] md:max-h-[58vh]", children: filteredItems.map((item) => {
+            /* @__PURE__ */ jsxWardrobe("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5 md:flex-1 md:min-h-0 md:overflow-y-auto md:pr-0.5 content-start", children: filteredItems.map((item) => {
               const owned = ownedSet.has(item.id);
               const equipped = isClothingItemEquipped(characterStyle, item);
               const isPreviewing = tryOnItem?.id === item.id;
@@ -19072,21 +19180,21 @@ function ProfileModal({ profile, authMeta, isGuest = false, guestId = null, char
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "profile-modal-title",
-      children: /* @__PURE__ */ jsxs13("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs13("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4", children: [
-          /* @__PURE__ */ jsx15("h2", { id: "profile-modal-title", className: "font-display text-lg font-bold text-slate-900 dark:text-white", children: "Player Profile & Account" }),
+      children: /* @__PURE__ */ jsxs13("div", { className: "glass-panel flex max-h-full sm:max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs13("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4", children: [
+          /* @__PURE__ */ jsx15("h2", { id: "profile-modal-title", className: "font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate", children: "Player Profile & Account" }),
           /* @__PURE__ */ jsx15(
             "button",
             {
               type: "button",
               onClick: onClose,
               "aria-label": "Close Profile Modal",
-              className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer",
+              className: "shrink-0 flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer",
               children: /* @__PURE__ */ jsx15(X6, { className: "h-5 w-5" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs13("form", { onSubmit: handleSubmit, className: "flex-1 overflow-y-auto p-6 space-y-4", children: [
+        /* @__PURE__ */ jsxs13("form", { onSubmit: handleSubmit, className: "flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4", children: [
           /* @__PURE__ */ jsxs13("div", { className: "neu-card flex items-center gap-4 rounded-2xl p-3.5", children: [
             /* @__PURE__ */ jsx15(
               PlayerAvatar,
@@ -19386,13 +19494,13 @@ function SettingsModal({ settings, authMeta, isGuest = false, guestId = null, pe
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "settings-modal-title",
-      children: /* @__PURE__ */ jsxs14("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs14("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4", children: [
-          /* @__PURE__ */ jsxs14("div", { className: "flex items-center gap-2.5", children: [
-            /* @__PURE__ */ jsx16(Sliders, { className: "h-5 w-5 text-sky-600 dark:text-sky-400", "aria-hidden": "true" }),
-            /* @__PURE__ */ jsxs14("div", { children: [
-              /* @__PURE__ */ jsx16("h2", { id: "settings-modal-title", className: "font-display text-xl font-bold text-slate-900 dark:text-white", children: "Game Settings" }),
-              /* @__PURE__ */ jsx16("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: "Theme, graphics, day/night cycle, audio mixer, touch ergonomics & keybindings" })
+      children: /* @__PURE__ */ jsxs14("div", { className: "glass-panel flex max-h-full sm:max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs14("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4", children: [
+          /* @__PURE__ */ jsxs14("div", { className: "flex items-center gap-2.5 min-w-0", children: [
+            /* @__PURE__ */ jsx16(Sliders, { className: "h-5 w-5 text-sky-600 dark:text-sky-400 shrink-0", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxs14("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ jsx16("h2", { id: "settings-modal-title", className: "font-display text-base sm:text-xl font-bold text-slate-900 dark:text-white truncate", children: "Game Settings" }),
+              /* @__PURE__ */ jsx16("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: "Theme, graphics, day/night cycle, audio mixer, touch ergonomics & keybindings" })
             ] })
           ] }),
           /* @__PURE__ */ jsx16(
@@ -19401,12 +19509,12 @@ function SettingsModal({ settings, authMeta, isGuest = false, guestId = null, pe
               type: "button",
               onClick: onClose,
               "aria-label": "Close Settings",
-              className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer",
+              className: "shrink-0 flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer",
               children: /* @__PURE__ */ jsx16(X7, { className: "h-5 w-5" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs14("div", { className: "flex-1 overflow-y-auto p-5 sm:p-6 space-y-6", children: [
+        /* @__PURE__ */ jsxs14("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6 space-y-5 sm:space-y-6", children: [
           /* @__PURE__ */ jsxs14("section", { className: "space-y-3", children: [
             /* @__PURE__ */ jsx16("h3", { className: "font-display text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wide", children: "Appearance" }),
             /* @__PURE__ */ jsxs14("div", { className: "neu-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4", children: [
@@ -19933,9 +20041,9 @@ function LinkGuestModal({
     role: "dialog",
     "aria-modal": "true",
     "aria-labelledby": "link-guest-title",
-    className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4",
+    className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs modal-safe-pad",
     children: /* @__PURE__ */ jsxs14("div", {
-      className: "glass-panel w-full max-w-lg rounded-3xl p-6 text-slate-900 dark:text-slate-100 space-y-5",
+      className: "glass-panel max-h-full overflow-y-auto w-full max-w-lg rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4 sm:space-y-5",
       children: [
         /* @__PURE__ */ jsxs14("div", {
           className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-3.5",
@@ -20405,20 +20513,20 @@ function ShopModal({
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "shop-modal-title",
-      children: /* @__PURE__ */ jsxs15("div", { className: "glass-panel flex h-[92vh] sm:h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs15("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-5 sm:px-6 py-4", children: [
-          /* @__PURE__ */ jsxs15("div", { className: "flex items-center gap-3 min-w-0", children: [
-            /* @__PURE__ */ jsx17("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300", children: /* @__PURE__ */ jsx17(Store4, { className: "h-5 w-5", "aria-hidden": "true" }) }),
+      children: /* @__PURE__ */ jsxs15("div", { className: "glass-panel flex h-full max-h-full sm:h-[88dvh] sm:max-h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs15("div", { className: "shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10 px-3.5 sm:px-6 py-2.5 sm:py-4", children: [
+          /* @__PURE__ */ jsxs15("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0", children: [
+            /* @__PURE__ */ jsx17("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300", children: /* @__PURE__ */ jsx17(Store4, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
             /* @__PURE__ */ jsxs15("div", { className: "min-w-0", children: [
-              /* @__PURE__ */ jsx17("h2", { id: "shop-modal-title", className: "font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate", children: shop.shopName }),
-              /* @__PURE__ */ jsxs15("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: [
+              /* @__PURE__ */ jsx17("h2", { id: "shop-modal-title", className: "font-display text-base sm:text-xl font-bold text-slate-900 dark:text-white truncate", children: shop.shopName }),
+              /* @__PURE__ */ jsxs15("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: [
                 "Shop Lv.",
                 shop.shopLevel,
                 " \xB7 Bag: ",
                 /* @__PURE__ */ jsx17("span", { className: "font-mono-num font-bold text-slate-800 dark:text-slate-200", children: bagTotal }),
                 " \xB7 Storage: ",
                 /* @__PURE__ */ jsx17("span", { "data-testid": "shop-storage-total", className: "font-mono-num font-bold text-slate-800 dark:text-slate-200", children: storageTotal }),
-                " \xB7 Retail Stock Value: ",
+                " \xB7 Value: ",
                 /* @__PURE__ */ jsx17("span", { className: "font-mono-num font-bold text-emerald-700 dark:text-emerald-400", children: formatCurrency(quality.inventoryRetailValue) })
               ] })
             ] })
@@ -20429,12 +20537,12 @@ function ShopModal({
               type: "button",
               onClick: onClose,
               "aria-label": "Close My Shop",
-              className: "min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors cursor-pointer",
+              className: "shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors cursor-pointer",
               children: /* @__PURE__ */ jsx17(X8, { className: "h-5 w-5" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs15("div", { className: "flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-slate-900/50 px-5 sm:px-6 py-2.5", children: [
+        /* @__PURE__ */ jsxs15("div", { className: "shrink-0 flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-slate-900/50 px-3 sm:px-6 py-2", children: [
           /* @__PURE__ */ jsxs15(
             "button",
             {
@@ -20488,11 +20596,11 @@ function ShopModal({
             }
           )
         ] }),
-        (errorMsg || feedback) && /* @__PURE__ */ jsxs15("div", { className: "px-5 sm:px-6 pt-3", children: [
-          errorMsg && /* @__PURE__ */ jsx17("div", { role: "alert", className: "rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-500/35 dark:bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200", children: errorMsg }),
-          feedback && /* @__PURE__ */ jsx17("div", { role: "status", className: "rounded-xl border border-emerald-300 bg-emerald-50 dark:border-emerald-500/35 dark:bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200", children: feedback })
+        (errorMsg || feedback) && /* @__PURE__ */ jsxs15("div", { className: "shrink-0 px-3.5 sm:px-6 pt-2.5", children: [
+          errorMsg && /* @__PURE__ */ jsx17("div", { role: "alert", className: "rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-500/35 dark:bg-rose-500/15 px-3.5 py-2 text-xs font-semibold text-rose-800 dark:text-rose-200", children: errorMsg }),
+          feedback && /* @__PURE__ */ jsx17("div", { role: "status", className: "rounded-xl border border-emerald-300 bg-emerald-50 dark:border-emerald-500/35 dark:bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200", children: feedback })
         ] }),
-        quality.lowStockSkus.length > 0 && /* @__PURE__ */ jsxs15("div", { className: "mx-5 sm:mx-6 mt-3 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/35 dark:bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200", children: [
+        quality.lowStockSkus.length > 0 && /* @__PURE__ */ jsxs15("div", { className: "shrink-0 mx-3.5 sm:mx-6 mt-2 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/35 dark:bg-amber-500/15 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-amber-900 dark:text-amber-200", children: [
           /* @__PURE__ */ jsx17(AlertTriangle, { className: "h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0", "aria-hidden": "true" }),
           /* @__PURE__ */ jsxs15("span", { className: "truncate", children: [
             "Low Stock Alert:",
@@ -20500,7 +20608,7 @@ function ShopModal({
             quality.lowStockSkus.map((s) => `${s.name} (${s.totalRemaining} left)`).join(" \xB7 ")
           ] })
         ] }),
-        /* @__PURE__ */ jsxs15("div", { className: "flex-1 overflow-y-auto p-5 sm:p-6", children: [
+        /* @__PURE__ */ jsxs15("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6", children: [
           activeTab === "transfer" && /* @__PURE__ */ jsxs15("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-6", children: [
             /* @__PURE__ */ jsxs15("div", { className: "space-y-3", children: [
               /* @__PURE__ */ jsxs15("div", { className: "flex items-center justify-between gap-2", children: [
@@ -21315,13 +21423,13 @@ function StatsModal({ profile, shop, onClose }) {
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "stats-modal-title",
-      children: /* @__PURE__ */ jsxs16("div", { className: "glass-panel flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl text-slate-900 dark:text-slate-100", children: [
-        /* @__PURE__ */ jsxs16("div", { className: "flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-6 py-4", children: [
-          /* @__PURE__ */ jsxs16("div", { className: "flex items-center gap-3", children: [
-            /* @__PURE__ */ jsx18("div", { className: "flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300", children: /* @__PURE__ */ jsx18(BarChart33, { className: "h-5 w-5", "aria-hidden": "true" }) }),
-            /* @__PURE__ */ jsxs16("div", { children: [
-              /* @__PURE__ */ jsx18("h2", { id: "stats-modal-title", className: "font-display text-xl font-bold text-slate-900 dark:text-white", children: "Business Dashboard & Analytics" }),
-              /* @__PURE__ */ jsxs16("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: [
+      children: /* @__PURE__ */ jsxs16("div", { className: "glass-panel flex max-h-full sm:max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900 dark:text-slate-100", children: [
+        /* @__PURE__ */ jsxs16("div", { className: "shrink-0 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4", children: [
+          /* @__PURE__ */ jsxs16("div", { className: "flex items-center gap-2.5 sm:gap-3 min-w-0", children: [
+            /* @__PURE__ */ jsx18("div", { className: "flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300", children: /* @__PURE__ */ jsx18(BarChart33, { className: "h-4.5 w-4.5 sm:h-5 sm:w-5", "aria-hidden": "true" }) }),
+            /* @__PURE__ */ jsxs16("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ jsx18("h2", { id: "stats-modal-title", className: "font-display text-base sm:text-xl font-bold text-slate-900 dark:text-white truncate", children: "Business Dashboard & Analytics" }),
+              /* @__PURE__ */ jsxs16("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: [
                 profile.displayName,
                 " \xB7 ",
                 shop.shopName
@@ -21334,12 +21442,12 @@ function StatsModal({ profile, shop, onClose }) {
               type: "button",
               onClick: onClose,
               "aria-label": "Close Player Statistics",
-              className: "min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors cursor-pointer",
+              className: "shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white transition-colors cursor-pointer",
               children: /* @__PURE__ */ jsx18(X9, { className: "h-5 w-5" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs16("div", { className: "flex-1 overflow-y-auto p-6 space-y-6", children: [
+        /* @__PURE__ */ jsxs16("div", { className: "flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-6", children: [
           /* @__PURE__ */ jsxs16("div", { className: "rounded-2xl border border-sky-200 dark:border-sky-500/30 bg-sky-50/75 dark:bg-sky-500/10 p-4 space-y-2.5", children: [
             /* @__PURE__ */ jsxs16("div", { className: "flex items-center justify-between gap-2", children: [
               /* @__PURE__ */ jsxs16("div", { className: "flex items-center gap-2", children: [
@@ -23834,7 +23942,7 @@ function App() {
     });
   }, [settings, handleSettingsChange]);
   const showLiveWorld = authReady && isAuthenticatedSession && !authModalOpen && !menuOpen && (effectiveScreenState === "playing" || effectiveScreenState === "paused");
-  return /* @__PURE__ */ jsx19(ErrorBoundary, { children: /* @__PURE__ */ jsxs17("main", { className: "relative h-full w-full overflow-hidden", children: [
+  return /* @__PURE__ */ jsx19(ErrorBoundary, { children: /* @__PURE__ */ jsxs17("main", { className: "fixed inset-0 h-full w-full overflow-hidden overscroll-none", children: [
     !showLiveWorld && /* @__PURE__ */ jsx19("div", {
       "aria-hidden": "true",
       className: "fixed inset-0 z-0 liquid-studio-backdrop"
@@ -23886,7 +23994,7 @@ function App() {
       "div",
       {
         "data-testid": "signing-in",
-        className: "fixed left-1/2 top-4 z-50 -translate-x-1/2 glass-panel rounded-2xl px-4 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-xl",
+        className: "fixed left-1/2 hud-safe-top z-50 -translate-x-1/2 glass-panel rounded-2xl px-4 py-2 text-xs font-bold text-slate-900 dark:text-white shadow-xl",
         role: "status",
         children: isGuestSession ? "Opening Guest Session…" : "Signing in…"
       }
@@ -24003,7 +24111,7 @@ function App() {
       "div",
       {
         "data-testid": "pwa-update-banner",
-        className: "fixed bottom-4 right-4 z-50 flex items-center gap-3 glass-panel rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-900 dark:text-white shadow-2xl",
+        className: "fixed hud-safe-bottom-right z-50 flex items-center gap-3 glass-panel rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-900 dark:text-white shadow-2xl",
         role: "status",
         children: [
           /* @__PURE__ */ jsx19(AppDownload, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0", "aria-hidden": "true" }),
@@ -24027,7 +24135,7 @@ function App() {
       "div",
       {
         "data-testid": "active-room-bar",
-        className: "fixed left-1/2 top-3 z-30 -translate-x-1/2 glass-hud flex items-center gap-2 rounded-2xl px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white shadow-lg",
+        className: "fixed left-1/2 hud-safe-top z-30 -translate-x-1/2 glass-hud flex items-center gap-2 rounded-2xl px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white shadow-lg",
         children: [
           /* @__PURE__ */ jsxs17("button", {
             type: "button",
@@ -24073,29 +24181,30 @@ function App() {
       role: "dialog",
       "aria-modal": "true",
       "data-testid": "room-plots-modal",
-      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm p-4",
+      className: "fixed inset-0 z-40 flex items-center justify-center bg-slate-950/55 backdrop-blur-sm modal-safe-pad",
       children: /* @__PURE__ */ jsxs17("div", {
-        className: "glass-panel w-full max-w-xl rounded-3xl p-5 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4",
+        className: "glass-panel flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-slate-100 gap-3 sm:gap-4",
         children: [
           /* @__PURE__ */ jsxs17("div", {
-            className: "flex items-center justify-between gap-3",
+            className: "shrink-0 flex items-center justify-between gap-3",
             children: [
               /* @__PURE__ */ jsxs17("div", {
+                className: "min-w-0",
                 children: [
-                  /* @__PURE__ */ jsx19("h2", { className: "font-display text-lg font-extrabold", children: activeRoomMeta?.name || "Multiplayer Room" }),
-                  /* @__PURE__ */ jsxs17("p", { className: "text-xs text-slate-500 dark:text-slate-400", children: ["Room ID: ", activeRoom.slice(0, 10), " · ", roomMembers.length || 1, "/5 land plots occupied"] })
+                  /* @__PURE__ */ jsx19("h2", { className: "font-display text-base sm:text-lg font-extrabold truncate", children: activeRoomMeta?.name || "Multiplayer Room" }),
+                  /* @__PURE__ */ jsxs17("p", { className: "text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate", children: ["Room ID: ", activeRoom.slice(0, 10), " · ", roomMembers.length || 1, "/5 land plots occupied"] })
                 ]
               }),
               /* @__PURE__ */ jsx19("button", {
                 type: "button",
                 onClick: () => setRoomPlotsModalOpen(false),
-                className: "rounded-xl px-3 py-1.5 text-xs font-bold border border-slate-300/60 dark:border-white/15 hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer",
+                className: "shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold border border-slate-300/60 dark:border-white/15 hover:bg-slate-900/5 dark:hover:bg-white/10 cursor-pointer",
                 children: "Close"
               })
             ]
           }),
           /* @__PURE__ */ jsx19("div", {
-            className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5",
+            className: "flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5 pr-0.5",
             children: plotSummaries.map((ps) => /* @__PURE__ */ jsxs17("div", {
               className: `neu-card rounded-2xl p-3 space-y-0.5 ${ps.occupied ? "border-emerald-400/40" : "opacity-75"}`,
               children: [
@@ -24112,7 +24221,7 @@ function App() {
             }, ps.plotIndex))
           }),
           /* @__PURE__ */ jsxs17("div", {
-            className: "flex gap-2.5 pt-1",
+            className: "shrink-0 flex gap-2.5 pt-1",
             children: [
               /* @__PURE__ */ jsx19("button", {
                 type: "button",
@@ -24144,9 +24253,9 @@ function App() {
       role: "dialog",
       "aria-modal": "true",
       "data-testid": "end-of-day-modal",
-      className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-md p-4",
+      className: "fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-md modal-safe-pad",
       children: /* @__PURE__ */ jsxs17("div", {
-        className: "glass-panel w-full max-w-lg rounded-3xl p-6 text-slate-900 dark:text-slate-100 space-y-5",
+        className: "glass-panel max-h-full overflow-y-auto w-full max-w-lg rounded-2xl sm:rounded-3xl p-4 sm:p-6 text-slate-900 dark:text-slate-100 space-y-4 sm:space-y-5",
         children: [
           /* @__PURE__ */ jsxs17("div", {
             className: "text-center space-y-1",
@@ -24201,7 +24310,7 @@ function App() {
       "div",
       {
         "data-testid": "account-notice",
-        className: "fixed left-1/2 top-20 z-30 flex w-[min(92vw,30rem)] -translate-x-1/2 items-start gap-3 glass-panel rounded-2xl px-4 py-3 text-xs text-slate-900 dark:text-slate-100 shadow-xl",
+        className: "fixed left-1/2 hud-safe-notice-top z-30 flex w-[min(92vw,30rem)] -translate-x-1/2 items-start gap-3 glass-panel rounded-2xl px-4 py-3 text-xs text-slate-900 dark:text-slate-100 shadow-xl",
         role: "status",
         children: [
           /* @__PURE__ */ jsx19(AppAlertCircle, { className: "h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5", "aria-hidden": "true" }),
